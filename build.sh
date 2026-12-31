@@ -5,7 +5,7 @@ swift build -c release
 app=Nautilus.app/Contents
 mkdir -p "$app"/{MacOS,Resources} .build/Nautilus.iconset
 cp .build/release/Nautilus "$app/MacOS/"
-cp Nautilus.jpg server.py "$app/Resources/"
+cp Nautilus.jpg Codex.png server.py "$app/Resources/"
 for n in 16 32 128 256 512; do
  for scale in 1 2; do
  suffix=""

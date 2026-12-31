@@ -45,6 +45,16 @@ class MediaTest(unittest.TestCase):
                     c.request('GET', '/video/5', headers={'Range': 'bytes=2-5'})
                     response = c.getresponse()
                     self.assertEqual((response.status, response.read()), (206, b'2345'))
+                    for ext, mime in s.SUBTITLES.items():
+                        video.with_suffix('.'+ext).write_bytes(b'caption')
+                        url = '/subtitles/5.'+ext
+                        self.assertIn(url, s.browse({'ObjectID':'4'})['Result'])
+                        c.request('GET', url)
+                        r = c.getresponse()
+                        self.assertEqual((r.status, r.getheader('Content-Type'), r.read()), (200, mime, b'caption'))
+                    earlier.with_suffix('.srt').symlink_to(video)
+                    c.request('GET', '/subtitles/6.srt')
+                    self.assertEqual(c.getresponse().status, 404)
                     c.request('GET', '/video/../server.py')
                     self.assertEqual(c.getresponse().status, 404)
                 finally:

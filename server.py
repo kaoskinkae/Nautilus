@@ -69,6 +69,21 @@ def watch_library():
         refresh(json.loads(line))
 
 
+SUBTITLES = {'srt': 'application/x-subrip', 'vtt': 'text/vtt',
+             'ass': 'text/x-ssa', 'ssa': 'text/x-ssa'}
+
+
+def captions(video):
+    if not video or not MIME.get(video.suffix[1:].lower(), '').startswith('video/'):
+        return {}
+    result = {}
+    for ext in SUBTITLES:
+        path = video.with_suffix('.'+ext)
+        if path.is_file() and not path.is_symlink() and path.resolve() == path:
+            result[ext] = path
+    return result
+
+
 def metadata(key):
     parent, title, file = nodes[key]
     tag = 'item' if file else 'container'
@@ -80,6 +95,10 @@ def metadata(key):
         if mime.startswith('audio/'):
             cls = 'item.audioItem.musicTrack'
         res = f'<res protocolInfo="http-get:*:{mime}:*" size="{file.stat().st_size}">{base}/video/{key}</res>'
+        for ext in captions(file):
+            url = f'{base}/subtitles/{key}.{ext}'
+            res += f'<res protocolInfo="http-get:*:{SUBTITLES[ext]}:*">{url}</res>'
+            res += f'<sec:CaptionInfoEx sec:type="{ext}">{url}</sec:CaptionInfoEx>'
     return (f'<{tag} id="{key}" parentID="{parent}" restricted="1"{attrs}>'
             f'<dc:title>{escape(title)}</dc:title><upnp:class>object.{cls}</upnp:class>{res}</{tag}>')
 
@@ -91,7 +110,7 @@ def browse(args):
     count = max(0, int(args.get('RequestedCount', 0))) or len(ids)
     selected = ids[start:start+count]
     xml = ('<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" '
-           'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/">'
+           'xmlns:sec="http://www.sec.co.kr/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/">'
            + ''.join(map(metadata, selected)) + '</DIDL-Lite>')
     return dict(Result=xml, NumberReturned=len(selected), TotalMatches=len(ids), UpdateID=update_id)
 
@@ -177,8 +196,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in docs:
             self.activity('visit')
             return self.xml(docs[self.path])
-        match = re.fullmatch('/video/([0-9]+)', self.path)
+        match = re.fullmatch(r'/video/([0-9]+)', self.path)
+        sub = re.fullmatch(r'/subtitles/([0-9]+)[.](srt|vtt|ass|ssa)', self.path)
         file = match and nodes.get(match[1], (None, None, None))[2]
+        if sub:
+            video = nodes.get(sub[1], (None, None, None))[2]
+            file = captions(video).get(sub[2])
         if not file or file.resolve() != file or not file.is_file():
             return self.send_error(404)
         with file.open('rb') as stream:
@@ -197,7 +220,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(206 if header else 200)
             if header:
                 self.send_header('Content-Range', f'bytes {start}-{end}/{size}')
-            self.send_header('Content-Type', MIME[file.suffix[1:].lower()])
+            self.send_header('Content-Type', SUBTITLES[sub[2]] if sub else MIME[file.suffix[1:].lower()])
+            if match and self.headers.get('getCaptionInfo.sec'):
+                ext = next(iter(captions(file)), None)
+                if ext:
+                    self.send_header('CaptionInfo.sec', f'{base}/subtitles/{match[1]}.{ext}')
             self.send_header('Accept-Ranges', 'bytes')
             self.send_header('transferMode.dlna.org', 'Streaming')
             remaining = end-start+1

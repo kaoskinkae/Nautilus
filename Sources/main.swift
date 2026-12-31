@@ -150,20 +150,6 @@ struct Panel: View {
     @AppStorage("serverName") var name = "Nautilus"
     @State var login = SMAppService.mainApp.status == .enabled
     @State var error = ""
-    func formatGroup(_ title:String, _ symbol:String, _ formats:[String], _ color:Color) -> some View {
-        VStack(alignment:.leading) {
-            Label(title,systemImage:symbol).font(.headline)
-            LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:5)) {
-                ForEach(formats,id:\.self) { format in
-                    HStack(spacing:5) {
-                        Image(systemName:symbol).foregroundStyle(color)
-                        Text(format.uppercased()).font(.system(.callout,design:.rounded).bold())
-                    }.frame(maxWidth:.infinity,minHeight:42)
-                     .background(color.opacity(0.13),in:RoundedRectangle(cornerRadius:9))
-                }
-            }
-        }
-    }
     @State private var sidebarVisible = true
     private var sidebar: some View {
         VStack(spacing:2.4) {
@@ -223,11 +209,7 @@ struct Panel: View {
                 case 2:
                     Devices(library:library)
                 case 4:
-                    VStack(alignment:.leading,spacing:14) {
-                        formatGroup("Vídeo", "film", videoFormats, .blue)
-                        formatGroup("Audio", "waveform", audioFormats, .teal)
-                        Text("Reproducción directa. El televisor o el móvil debe admitir el formato y los códecs del archivo.").font(.callout).foregroundStyle(.secondary)
-                    }
+                    Formats()
                 default:
                     let labels = AppearanceSettings.labels(language)
                     VStack(spacing:20) {
