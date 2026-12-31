@@ -50,10 +50,10 @@ struct Introduction: View {
                 Label("macOS",systemImage:"apple.logo").font(.headline)
                 mark("Intel",38,38).overlay(Text("intel").font(.system(size:10,weight:.heavy)).foregroundStyle(.black))
                 Spacer()
-                Link(destination:URL(string:"https://github.com/kaoskinkae")!) {
+                Link(destination:URL(string:"https://github.com/kaoskinkae/Nautilus")!) {
                     HStack(spacing:5) {
                         mark("GitHub",28,28).clipShape(Circle())
-                        Text("kaoskinkae").bold()
+                        Text("Nautilus").bold()
                         Image(systemName:"arrow.up.right")
                     }
                 }

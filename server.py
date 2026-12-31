@@ -5,12 +5,13 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 import xml.etree.ElementTree as ET
 import ipaddress
+from streaming import transfer
 
 DEVICE = 'urn:schemas-upnp-org:device:MediaServer:1'
 CD = 'urn:schemas-upnp-org:service:ContentDirectory:1'
 CM = 'urn:schemas-upnp-org:service:ConnectionManager:1'
 GROUP = ('239.255.255.250', 1900)
-SERVER = 'macOS/26 UPnP/1.0 Nautilus/0.1.3'
+SERVER = 'macOS/26 UPnP/1.0 Nautilus/0.2.0'
 MIME = dict(mp4='video/mp4', m4v='video/mp4', mov='video/quicktime',
             avi='video/x-msvideo', mkv='video/x-matroska', webm='video/webm',
             mpg='video/mpeg', mpeg='video/mpeg', ts='video/mp2t', m2ts='video/mp2t')
@@ -66,7 +67,11 @@ def refresh(config):
 
 def watch_library():
     for line in sys.stdin:
-        refresh(json.loads(line))
+        command = json.loads(line)
+        if command.get('diagnose'):
+            threading.Thread(target=diagnose, daemon=True).start()
+        else:
+            refresh(command)
 
 
 SUBTITLES = {'srt': 'application/x-subrip', 'vtt': 'text/vtt',
@@ -140,11 +145,12 @@ def scpd(service):
             f'<actionList>{actions}</actionList><serviceStateTable>{"".join(states.values())}</serviceStateTable></scpd>')
 
 
-ICONS = {f'/nautilus-{n}.png': Path(__file__).with_name(f'nautilus-{n}.png') for n in (512,256,120,48)}
+RESOURCE_DIR = Path(sys.executable).resolve().parents[2] if getattr(sys,'frozen',False) else Path(__file__).parent
+ICONS = {f'/shell-{n}.png': RESOURCE_DIR / f'shell-{n}.png' for n in (512,256,120,48)}
 
 
 def description(name, sizes=(512,256,120,48)):
-    icons = ''.join(f'<icon><mimetype>image/png</mimetype><width>{n}</width><height>{n}</height><depth>24</depth><url>/nautilus-{n}.png</url></icon>' for n in sizes if ICONS[f'/nautilus-{n}.png'].is_file())
+    icons = ''.join(f'<icon><mimetype>image/png</mimetype><width>{n}</width><height>{n}</height><depth>32</depth><url>/shell-{n}.png</url></icon>' for n in sizes if ICONS[f'/shell-{n}.png'].is_file())
     icon_list = '<iconList>'+icons+'</iconList>' if icons else ''
     services = ''
     for service in ACTIONS:
@@ -173,6 +179,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def activity(self, event):
         if __name__ == '__main__':
+            if self.client_address[0] == ip:
+                return
             agent = self.headers.get('User-Agent', 'DLNA')
             agent = ''.join(c for c in agent if c.isprintable())[:72]
             print(event, self.client_address[0], agent, sep='\t', flush=True)
@@ -210,7 +218,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path in docs:
             self.activity('visit')
-            if self.path == '/device.xml' and '8player' in self.headers.get('User-Agent','').lower() and ICONS['/nautilus-512.png'].is_file():
+            if self.path == '/device.xml' and '8player' in self.headers.get('User-Agent','').lower() and ICONS['/shell-512.png'].is_file():
                 return self.xml(description(config['name'], (512,)))
             return self.xml(docs[self.path])
         match = re.fullmatch(r'/video/([0-9]+)', self.path)
@@ -254,12 +262,10 @@ class Handler(BaseHTTPRequestHandler):
             self.activity('start')
             try:
                 stream.seek(start)
-                while remaining:
-                    chunk = stream.read(min(remaining, 262144))
-                    if not chunk:
-                        break
-                    self.wfile.write(chunk)
-                    remaining -= len(chunk)
+                def report(level):
+                    if __name__ == '__main__':
+                        print('buffer', self.client_address[0], level, sep='\t', flush=True)
+                transfer(stream, remaining, self.wfile.write, report)
             except (BrokenPipeError, ConnectionResetError, TimeoutError):
                 pass
             finally:
@@ -272,6 +278,33 @@ class LocalServer(ThreadingHTTPServer):
     def verify_request(self, request, address):
         request.settimeout(30)
         return ipaddress.ip_address(address[0]) in network
+
+
+def diagnose():
+    from http.client import HTTPConnection
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+            client.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(ip))
+            client.settimeout(3)
+            client.sendto(('M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 2\r\nST: '+DEVICE+'\r\n\r\n').encode(), GROUP)
+            deadline = time.monotonic()+3
+            while time.monotonic() < deadline:
+                if (base+'/device.xml').encode() in client.recvfrom(8192)[0]:
+                    break
+            else:
+                raise TimeoutError()
+        conn = HTTPConnection(ip,http.server_port,timeout=3)
+        conn.request('GET','/device.xml')
+        root = ET.fromstring(conn.getresponse().read())
+        if root.findtext('.//{*}UDN') != uid:
+            raise ValueError()
+        conn.request('POST','/ContentDirectory',f'<Envelope><Body><u:Browse xmlns:u="{CD}"><ObjectID>0</ObjectID></u:Browse></Body></Envelope>')
+        ET.fromstring(ET.fromstring(conn.getresponse().read()).findtext('.//Result'))
+        conn.close()
+        result = f'SSDP ✓  HTTP ✓  Catálogo ✓  ·  {ip}:{http.server_port}'
+    except Exception as error:
+        result = 'Error de red local · '+type(error).__name__
+    print('diagnostic',ip,result,sep='\t',flush=True)
 
 
 def discover(ip):

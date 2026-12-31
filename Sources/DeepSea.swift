@@ -7,10 +7,14 @@ struct DeepSea: View {
     var body: some View {
         TimelineView(.animation(minimumInterval:0.033,paused:reduced)) { clock in
             Canvas { c, size in
-                let t = reduced ? 3.2 : clock.date.timeIntervalSince(start)
+                let t = reduced ? 1.5 : clock.date.timeIntervalSince(start)
                 draw(&c,size,t)
             }
         }.frame(width:540,height:340)
+        .task {
+            do { try await Task.sleep(nanoseconds:7_000_000_000); dismiss() }
+            catch { return }
+        }
         .overlay(alignment:.topTrailing) {
             Button { dismiss() } label: { Image(systemName:"xmark.circle.fill").font(.title2).foregroundStyle(.white) }
                 .buttonStyle(.plain).keyboardShortcut(.cancelAction).padding()
@@ -42,29 +46,23 @@ struct DeepSea: View {
             weed.addQuadCurve(to:.init(x:x+12*sin(t+n),y:h-32-26*cos(n*4)),control:.init(x:x-10,y:h-19))
             c.stroke(weed,with:.color(.teal.opacity(0.26)),lineWidth:4)
         }
-        let phase = t.truncatingRemainder(dividingBy:8)
-        let x = w*0.74 - phase*31 - 1.8*phase*phase + 6*sin(phase*5)
-        let y = 93 + phase*15 + 13*sin(t*2)
+        let flight = min(1,max(0,(t-3.1)/3.9))
+        let turn = min(1,max(0,(t-2.45)/0.9))
+        let speed = flight*flight
+        let x = w*0.5 + 6*sin(t*2) - w*0.62*speed
+        let y = h*0.39 + 6*sin(t*3) + 175*speed
         c.translateBy(x:x,y:y)
-        let scale = 1.13-0.085*phase
+        let scale = (0.85 + 0.65*min(t/2,1)) * (1-0.91*flight)
         c.scaleBy(x:scale,y:scale)
-        c.rotate(by:.degrees(-12+6*sin(t*2)))
-        for i in 0...8 {
-            let n = Double(i)
-            var arm = Path()
-            arm.move(to:.init(x:46,y:20))
-            arm.addCurve(to:.init(x:112+14*cos(n),y:10+n*6+10*sin(t*5+n)),control1:.init(x:70,y:12+n*7),control2:.init(x:90,y:40+16*cos(t*5+n)))
-            c.stroke(arm,with:.color(.mint.opacity(0.7)),lineWidth:2.6)
-        }
+        c.rotate(by:.degrees(-28*turn+4*sin(t*2)))
         func oval(_ rect:CGRect,_ color:Color) {
             c.fill(Path(ellipseIn:rect),with:.color(color))
         }
-        oval(CGRect(x:10,y:-8,width:58,height:48),.teal)
-        oval(CGRect(x:46,y:5,width:14,height:14),.white)
-        oval(CGRect(x:49,y:8,width:8,height:9),blue)
+        var shellContext = c
+        shellContext.scaleBy(x:0.72+0.28*turn,y:1)
         let shell = Path(ellipseIn:CGRect(x:-54,y:-54,width:108,height:108))
-        c.fill(shell,with:.radialGradient(Gradient(colors:[.mint,.teal,blue]),center:.init(x:-20,y:-22),startRadius:0,endRadius:78))
-        c.stroke(shell,with:.color(.cyan),lineWidth:2)
+        shellContext.fill(shell,with:.radialGradient(Gradient(colors:[.mint,.teal,blue]),center:.init(x:-20,y:-22),startRadius:0,endRadius:78))
+        shellContext.stroke(shell,with:.color(.cyan),lineWidth:2)
         var spiral = Path()
         for j in 0...360 {
             let a = Double(j)*Double.pi/60, r = 3+Double(j)*0.14
@@ -74,9 +72,30 @@ struct DeepSea: View {
                 var rib = Path()
                 rib.move(to:p)
                 rib.addQuadCurve(to:.init(x:(r-17)*cos(a),y:(r-17)*sin(a)),control:.init(x:(r-8)*cos(a+0.15),y:(r-8)*sin(a+0.15)))
-                c.stroke(rib,with:.color(.white.opacity(0.45)),lineWidth:1.3)
+                shellContext.stroke(rib,with:.color(.white.opacity(0.45)),lineWidth:1.3)
             }
         }
-        c.stroke(spiral,with:.color(.mint),lineWidth:2)
+        shellContext.stroke(spiral,with:.color(.mint),lineWidth:2)
+
+        c.translateBy(x:turn*49,y:33-14*turn)
+        for i in 0..<13 {
+            let n = Double(i)-6
+            let sway = sin(t*(4+turn*6)+n*0.75)
+            var arm = Path()
+            arm.move(to:CGPoint(x:n*2,y:4))
+            let tipX = n*5*(1-turn)+turn*(62+8*cos(n))+7*sway
+            let tipY = (52-abs(n)*3)*(1-turn)+turn*(n*3+13)+6*cos(t*5+n)
+            arm.addCurve(to:CGPoint(x:tipX,y:tipY),control1:CGPoint(x:n*6+18*turn,y:24),control2:CGPoint(x:tipX-10*sway,y:tipY-16))
+            c.stroke(arm,with:.linearGradient(Gradient(colors:[.mint,.cyan,.teal]),startPoint:.zero,endPoint:.init(x:tipX,y:tipY)),style:StrokeStyle(lineWidth:3.1,lineCap:.round))
+        }
+        oval(CGRect(x:-29,y:-24,width:58,height:42),.teal)
+        oval(CGRect(x:-31,y:-28,width:62,height:22),.mint)
+        for side in [-1.0,1.0] {
+            if side < 0 && turn > 0.65 { continue }
+            let eye = 17*side
+            oval(CGRect(x:eye-8,y:-9,width:16,height:18),.cyan)
+            oval(CGRect(x:eye-5,y:-7,width:11,height:14),blue)
+            oval(CGRect(x:eye-3,y:-5,width:4,height:4),.white)
+        }
     }
 }

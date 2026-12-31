@@ -32,9 +32,7 @@ struct MediaDevice: Decodable {
         Task {
             let result = await Task.detached(priority:.utility) { () -> [String:MediaDevice]? in
                 let child = Process(), pipe = Pipe()
-                child.executableURL = URL(fileURLWithPath:"/usr/bin/env")
-                child.environment = ["PATH":"/Library/Frameworks/Python.framework/Versions/Current/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"]
-                child.arguments = ["python3","-I",assets.appendingPathComponent("server.py").path,"--devices"]
+                configureEngine(child,["--devices"])
                 child.standardOutput = pipe
                 do { try child.run() } catch { return nil }
                 DispatchQueue.global().asyncAfter(deadline:.now()+10) {
@@ -64,7 +62,7 @@ struct Devices: View {
         case "pt": return ["Equipamentos DLNA","Mostra equipamentos que anunciam serviços multimédia na rede. Certos telemóveis só aparecem ao abrir o Nautilus numa aplicação DLNA. Um acesso não garante reprodução.","Procurar","A procurar…","Nenhum equipamento","Detetado","A enviar","Leitor","Servidor","Telemóvel","Último acesso","Verifique o Python e o acesso à rede local."]
         case "ru": return ["Устройства DLNA","Здесь видны устройства с медиасервисами в сети. Некоторые телефоны появятся только после открытия Nautilus через приложение DLNA. Обращение не означает воспроизведение.","Поиск","Поиск…","Нет устройств","Обнаружено","Передача","Плеер","Сервер","Телефон","Последний доступ","Проверьте Python и доступ к локальной сети."]
         case "zh": return ["DLNA 设备","显示在局域网中广播媒体服务的设备。部分手机只有在使用 DLNA 应用访问 Nautilus 时才会显示。最近访问并不代表正在播放。","搜索","搜索中…","未发现设备","已发现","传输中","播放器","服务器","手机","上次访问","请检查 Python 和本地网络权限。"]
-        default: return ["Equipos DLNA","Aquí aparecen los equipos que anuncian servicios multimedia en tu red. Algunos móviles solo aparecen al abrir Nautilus desde una app DLNA. Un acceso reciente no implica que estén reproduciendo.","Buscar","Buscando…","No se han detectado equipos","Detectado","Enviando datos","Reproductor","Servidor","Móvil","Último acceso","Comprueba Python y el permiso de red local."]
+        default: return ["Equipos DLNA","Aquí aparecen los equipos que anuncian servicios multimedia en tu red. Algunos móviles solo aparecen al abrir Nautilus desde una app DLNA. Un acceso reciente no implica que estén reproduciendo.","Buscar","Buscando…","No se han detectado equipos","Detectado","Enviando datos","Reproductor","Servidor","Móvil","Último acceso","Comprueba el permiso de red local."]
         }
     }
     @State private var aliases = UserDefaults.standard.dictionary(forKey:"deviceNames") as? [String:String] ?? [:]
@@ -111,9 +109,11 @@ struct Devices: View {
         let key = device.identifier.flatMap { $0.lowercased().hasPrefix("uuid:") ? $0.lowercased() : nil } ?? "ip:"+ip
         let title = aliases[key] ?? [device.friendlyName,device.modelName].compactMap{$0}.first { !$0.isEmpty } ?? kind
         return HStack(spacing:10) {
-            Image(systemName:icon).font(.title2).foregroundStyle(.teal).frame(width:28)
+            Circle().fill((client?.transfers ?? 0) > 0 ? Color.green : discovery.devices[ip] != nil ? Color.teal : Color.gray).frame(width:8,height:8)
+            Image(systemName:icon).font(.system(size:24)).foregroundStyle(.teal).frame(width:34)
             VStack(alignment:.leading,spacing:3) {
                 Text(title).bold().lineLimit(1).help(title)
+                if let profile = device.modelName, !profile.isEmpty, profile != title { Text(profile).font(.caption2).lineLimit(1) }
                 Text((title == kind ? "" : kind+" · ")+ip).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
@@ -155,7 +155,8 @@ struct Devices: View {
                 if discovery.busy { ProgressView().controlSize(.small) }
                 Button { discovery.search() } label: { Label(t[2],systemImage:"arrow.clockwise") }.disabled(discovery.busy)
             }
-            Text(t[1]).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            Text(t[1]).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            HStack { Text("Equipo · IP"); Spacer(); Text("Estado · Acceso") }.font(.caption.bold()).foregroundStyle(.secondary)
             let ips = addresses
             ScrollView {
                 LazyVStack(spacing:0) {
@@ -169,7 +170,7 @@ struct Devices: View {
                                     Spacer()
                                 }.padding(.horizontal,10).foregroundStyle(.secondary)
                             }
-                        }.frame(height:39)
+                        }.frame(minHeight:37)
                         Divider()
                     }
                 }

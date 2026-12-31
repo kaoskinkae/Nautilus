@@ -10,6 +10,7 @@ let categories = ["Películas"]
 struct Client {
     var agent: String
     var last = Date()
+    var buffer = 0
     var requests = 0
     var transfers = 0
 }
@@ -18,18 +19,48 @@ class Library: ObservableObject {
     @Published var files = [String:[String]]()
     @Published var status = "Servidor detenido"
     @Published var process: Process?
+    @Published var converter: Process?
+    @Published var conversionStatus = ""
+    @Published var diagnostic = ""
+    @Published var movieCount = 0
+    private var awake: NSObjectProtocol?
+    private var releaseSleep: DispatchWorkItem?
+    private func sleepPolicy() {
+        releaseSleep?.cancel()
+        if devices.values.contains(where:{ $0.transfers > 0 }) {
+            if awake == nil {
+                awake = ProcessInfo.processInfo.beginActivity(options:[.idleSystemSleepDisabled,.background],reason:"Nautilus · reproducción DLNA")
+            }
+        } else {
+            let item = DispatchWorkItem { [weak self] in self?.allowSleep() }
+            releaseSleep = item
+            DispatchQueue.main.asyncAfter(deadline:.now()+20,execute:item)
+        }
+    }
+    private func allowSleep() {
+        if let token = awake { ProcessInfo.processInfo.endActivity(token); awake = nil }
+    }
+    func diagnose() {
+        guard let channel else { diagnostic = "Inicia el servidor para comprobar la red."; return }
+        diagnostic = "Comprobando SSDP, HTTP y catálogo…"
+        send(Data(#"{"diagnose":true}"#.utf8),to:channel)
+    }
     @Published var scanning = false
     @Published var devices = [String:Client]()
     func event(_ line: String) {
         let parts = line.components(separatedBy:"\t")
-        guard parts.count == 3 else { status = line; return }
+        guard parts.count == 3 else { status = line; failures = 0; return }
+        if parts[0] == "diagnostic" { diagnostic = parts[2]; return }
+        if parts[0] == "buffer" { devices[parts[1]]?.buffer = Int(parts[2]) ?? 0; return }
         var device = devices[parts[1]] ?? Client(agent:parts[2])
         if parts[0] != "end" { device.requests += 1 }
         device.last = Date()
         device.agent = parts[2]
         if parts[0] == "start" { device.transfers += 1 }
         if parts[0] == "end" { device.transfers = max(0,device.transfers-1) }
+        if device.transfers == 0 { device.buffer = 0 }
         devices[parts[1]] = device
+        if parts[0] == "start" || parts[0] == "end" { sleepPolicy() }
     }
     private var timer: Timer?
     private var channel: FileHandle?
@@ -60,12 +91,12 @@ class Library: ObservableObject {
             catch {
                 DispatchQueue.main.async {
                     guard self.channel === handle else { return }
-                    self.stop()
-                    self.status = "No se pudo actualizar la biblioteca."
+                    self.retryAfterFailure()
                 }
             }
         }
     }
+    var startAfterScan = false
     var revision = 0
 
     func scan() {
@@ -86,6 +117,7 @@ class Library: ObservableObject {
                 }
             }
             let sorted = result.mapValues { Set($0).sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
+            let count = sorted.values.flatMap { $0 }.filter { videoFormats.contains(URL(fileURLWithPath:$0).pathExtension.lowercased()) }.count
             DispatchQueue.main.async {
                 guard self.revision == version else { return }
                 self.additions = categories.map { category in
@@ -94,9 +126,15 @@ class Library: ObservableObject {
                     }.count
                 }
                 self.lastScan = folders.isEmpty ? nil : Date()
+                self.movieCount = count
                 self.files = sorted
                 self.scanning = false
                 self.schedule()
+                if self.startAfterScan {
+                    self.startAfterScan = false
+                    self.start(UserDefaults.standard.string(forKey:"serverName") ?? "Nautilus")
+                    return
+                }
                 if let handle = self.channel,
                    let data = try? JSONSerialization.data(withJSONObject:["files":sorted,"roots":folders]) {
                     self.send(data,to:handle)
@@ -104,23 +142,43 @@ class Library: ObservableObject {
             }
         }
     }
+    @Published private var retry: DispatchWorkItem?
+    var runningOrRetrying: Bool { process != nil || retry != nil }
+    private var failures = 0
+    private func retryAfterFailure() {
+        stop()
+        failures += 1
+        let delay = min(60, failures*5)
+        status = "Sin conexión · reintento en "+String(delay)+" s"
+        let task = DispatchWorkItem { [weak self] in
+            self?.start(UserDefaults.standard.string(forKey:"serverName") ?? "Nautilus")
+        }
+        retry = task
+        DispatchQueue.main.asyncAfter(deadline:.now()+Double(delay),execute:task)
+    }
     func stop() {
+        startAfterScan = false
+        retry?.cancel()
+        retry = nil
         if let p = process, p.isRunning { p.terminate() }
+        allowSleep()
+        diagnostic = ""
         channel = nil
         devices.removeAll()
         process = nil
         status = "Servidor detenido"
     }
     func start(_ name:String) {
+        guard process == nil else { return }
+        retry?.cancel()
+        retry = nil
         let p = Process(), input = Pipe(), output = Pipe()
-        p.executableURL = URL(fileURLWithPath:"/usr/bin/env")
-        p.arguments = ["python3","-I",assets.appendingPathComponent("server.py").path]
-        p.environment = ["PATH":"/Library/Frameworks/Python.framework/Versions/Current/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"]
+        configureEngine(p)
         p.standardInput = input
         p.standardOutput = output
         p.terminationHandler = { child in
             DispatchQueue.main.async {
-                if self.process === child { self.channel = nil; self.devices.removeAll(); self.process = nil; self.status = "No se pudo mantener el servidor. Comprueba Python 3 y la red local." }
+                if self.process === child { self.retryAfterFailure() }
             }
         }
         do {
@@ -159,6 +217,7 @@ struct Panel: View {
         (NSApp.delegate as? NautilusDelegate)?.applyAppearance(mode)
     }
     @AppStorage("serverName") var name = "Nautilus"
+    @AppStorage("autoServer") var autoServer = true
     @State var login = SMAppService.mainApp.status == .enabled
     @State var error = ""
     @State private var sidebarVisible = true
@@ -180,6 +239,7 @@ struct Panel: View {
                 }.buttonStyle(.plain).accessibilityAddTraits(tab == i ? .isSelected : [])
             }
             Spacer()
+            BufferGauge(library:library).padding(10).padding(.bottom,12)
         }.padding(.horizontal,9).padding(.top,60).frame(width:185)
          .background(.ultraThinMaterial)
     }
@@ -227,24 +287,25 @@ struct Panel: View {
                         Picker("",selection:$optionsTab) {
                             Text(labels[0]).tag(0)
                             Text(labels[1]).tag(1)
-                        }.labelsHidden().pickerStyle(.segmented).frame(width:264)
+                            Text("Reproducción").tag(2)
+                        }.labelsHidden().pickerStyle(.segmented).frame(width:410)
                         if optionsTab == 0 {
                             AppearanceSettings()
                         } else {
-                            serverControls
+                            if optionsTab == 1 { serverControls } else { PlaybackSettings(library:library) }
                         }
                     }
                 }
             }.frame(maxWidth:.infinity,maxHeight:.infinity)
     }
     private var serverControls: some View {
-                    VStack(alignment:.leading,spacing:14) {
+                    VStack(alignment:.leading,spacing:9) {
                         HStack {
                             Circle().fill(library.process == nil ? Color.secondary : Color.green).frame(width:8,height:8)
                             Text(library.scanning ? "Buscando archivos…" : library.status)
                             Spacer()
-                            Button(library.process == nil ? "Iniciar servidor" : "Detener servidor") {
-                                if library.process == nil { library.start(name) } else { library.stop() }
+                            Button(library.runningOrRetrying ? "Detener servidor" : "Iniciar servidor") {
+                                if library.runningOrRetrying { library.stop() } else { library.start(name) }
                             }.disabled(library.process == nil && (library.scanning || name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty))
                         }
                         Text("DLNA · Acceso sin contraseña en tu red local.").font(.caption).foregroundStyle(.secondary)
@@ -256,7 +317,12 @@ struct Panel: View {
                                 error = SMAppService.mainApp.status == .requiresApproval ? "Autoriza Nautilus en Ajustes del Sistema." : ""
                             } catch { self.error = error.localizedDescription }
                         }
-                        Text(error).font(.caption)
+                        Toggle("Iniciar el servidor DLNA al abrir Nautilus",isOn:$autoServer)
+                        if !error.isEmpty { Text(error).font(.caption) }
+                        HStack {
+                            Button("Diagnóstico DLNA") { library.diagnose() }
+                            Text(library.diagnostic).font(.caption).lineLimit(2)
+                        }
                         Spacer()
                         Divider()
                         Text("Cerrar la ventana mantiene el servidor activo. Para volver, abre Nautilus desde Finder.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
@@ -302,6 +368,9 @@ final class NautilusDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate 
         }
         NSApp.mainMenu = menu
         library.scan()
+        if UserDefaults.standard.object(forKey:"autoServer") as? Bool ?? true {
+            library.startAfterScan = true
+        }
         let event = NSAppleEventManager.shared().currentAppleEvent
         let loginLaunch = event?.paramDescriptor(forKeyword:keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
         if !loginLaunch { show() }
@@ -326,7 +395,7 @@ final class NautilusDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate 
         return false
     }
 
-    func applicationWillTerminate(_ notification:Notification) { library.stop() }
+    func applicationWillTerminate(_ notification:Notification) { library.converter?.terminate(); library.stop() }
 }
 
 signal(SIGPIPE, SIG_IGN)

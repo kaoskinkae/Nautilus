@@ -12,9 +12,9 @@ def check():
     with tempfile.TemporaryDirectory() as d, socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as client:
         root = Path(d).resolve()
         file = root/'Nautilus-test.mp4'
-        file.write_bytes(bytes(range(256))*100)
+        file.write_bytes(bytes(range(256))*100000)
         engine = sys.argv[1] if len(sys.argv)>1 else 'server.py'
-        p = subprocess.Popen([sys.executable,'-I',engine],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+        p = subprocess.Popen([sys.executable,engine] if engine.endswith('.py') else [engine],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
         try:
             p.stdin.write(json.dumps(dict(name='Nautilus Test', roots={str(root):'Películas'},files={'Películas':[str(file)]}))+'\n')
             p.stdin.flush()
@@ -47,7 +47,20 @@ def check():
             video = ET.fromstring(listing).findtext('.//{*}res')
             response = fetch(Request(video,headers={'Range':'bytes=100-999'}),timeout=3)
             assert response.status==206 and response.read()==file.read_bytes()[100:1000]
-            print('Browse + Range OK')
+            with fetch(video,timeout=10) as stream:
+                assert stream.read() == file.read_bytes()
+            p.stdin.write('{"diagnose":true}\n')
+            p.stdin.flush()
+            import select
+            result = ''
+            for _ in range(20):
+                if not select.select([p.stdout],[],[],6)[0]:
+                    break
+                result = p.stdout.readline()
+                if result.startswith('diagnostic'):
+                    break
+            assert 'Catálogo ✓' in result, result
+            print('Browse + Range + 25.6 MB + diagnostic OK')
         finally:
             p.terminate()
             p.wait(timeout=5)
