@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MediaDevice: Decodable {
     let player: Bool
+    var identifier: String? = nil
     let friendlyName, manufacturer, modelName, modelDescription, server: String?
     func identity(_ agent: String, _ t: [String]) -> (String,String) {
         let info = [modelName,modelDescription,friendlyName,server,agent].compactMap{$0}.joined(separator:" ").lowercased()
@@ -66,12 +67,48 @@ struct Devices: View {
         default: return ["Equipos DLNA","Aquí aparecen los equipos que anuncian servicios multimedia en tu red. Algunos móviles solo aparecen al abrir Nautilus desde una app DLNA. Un acceso reciente no implica que estén reproduciendo.","Buscar","Buscando…","No se han detectado equipos","Detectado","Enviando datos","Reproductor","Servidor","Móvil","Último acceso","Comprueba Python y el permiso de red local."]
         }
     }
+    @State private var aliases = UserDefaults.standard.dictionary(forKey:"deviceNames") as? [String:String] ?? [:]
+    @State private var editing: String?
+    @State private var draft = ""
+    private var editLabels:[String] {
+        switch language {
+        case "en": return ["Device name","Save","Cancel","Reset"]
+        case "fr": return ["Nom de l’appareil","Enregistrer","Annuler","Réinitialiser"]
+        case "de": return ["Gerätename","Speichern","Abbrechen","Zurücksetzen"]
+        case "it": return ["Nome dispositivo","Salva","Annulla","Ripristina"]
+        case "pt": return ["Nome do equipamento","Guardar","Cancelar","Repor"]
+        case "ru": return ["Имя устройства","Сохранить","Отмена","Сбросить"]
+        case "zh": return ["设备名称","保存","取消","重置"]
+        default: return ["Nombre del equipo","Guardar","Cancelar","Restablecer"]
+        }
+    }
+    private func save(_ value:String?) {
+        guard let key = editing else { return }
+        aliases[key] = value
+        UserDefaults.standard.set(aliases,forKey:"deviceNames")
+        editing = nil
+    }
+    private var editor: some View {
+        let clean = draft.trimmingCharacters(in:.whitespacesAndNewlines)
+        return VStack(alignment:.leading,spacing:16) {
+            Text(editLabels[0]).font(.headline)
+            TextField(editLabels[0],text:$draft).textFieldStyle(.roundedBorder)
+            HStack {
+                Button(editLabels[3]) { save(nil) }
+                Spacer()
+                Button(editLabels[2]) { editing = nil }.keyboardShortcut(.cancelAction)
+                Button(editLabels[1]) { save(clean) }.keyboardShortcut(.defaultAction)
+                    .disabled(clean.isEmpty || clean.count > 50)
+            }
+        }.padding(22).frame(width:420)
+    }
     private var addresses:[String] { Set(discovery.devices.keys).union(library.devices.keys).sorted() }
     private func row(_ ip:String) -> some View {
         let client = library.devices[ip]
         let device = discovery.devices[ip] ?? MediaDevice(player:true,friendlyName:nil,manufacturer:nil,modelName:nil,modelDescription:nil,server:nil)
         let (icon,kind) = device.identity(client?.agent ?? "",t)
-        let title = [device.friendlyName,device.modelName].compactMap{$0}.first { !$0.isEmpty } ?? kind
+        let key = device.identifier.flatMap { $0.lowercased().hasPrefix("uuid:") ? $0.lowercased() : nil } ?? "ip:"+ip
+        let title = aliases[key] ?? [device.friendlyName,device.modelName].compactMap{$0}.first { !$0.isEmpty } ?? kind
         return HStack(spacing:10) {
             Image(systemName:icon).font(.title2).foregroundStyle(.teal).frame(width:28)
             VStack(alignment:.leading,spacing:3) {
@@ -87,6 +124,12 @@ struct Devices: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }.fixedSize()
+            Button {
+                draft = title
+                editing = key
+            } label: {
+                Image(systemName:"pencil.circle").font(.title3).foregroundStyle(.teal)
+            }.buttonStyle(.borderless).help(editLabels[0]).accessibilityLabel(editLabels[0])
         }.padding(.vertical,4)
     }
     var body: some View {
@@ -111,7 +154,8 @@ struct Devices: View {
                 Spacer()
                 Label(t[6]+" · "+String(library.devices.values.filter{$0.transfers > 0}.count),systemImage:"arrow.up.circle")
             }.font(.caption).foregroundStyle(.secondary)
-        }.onAppear { discovery.search() }
+        }.sheet(isPresented:Binding(get:{ editing != nil },set:{ if !$0 { editing = nil } })) { editor }
+        .onAppear { discovery.search() }
         .onReceive(Timer.publish(every:30,on:.main,in:.common).autoconnect()) { _ in
             if NSApp.keyWindow != nil { discovery.search() }
         }

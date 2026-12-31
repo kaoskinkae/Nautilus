@@ -322,7 +322,7 @@ def find_media(ip, network):
                 continue
             player = kind == renderer[:-2].lower()
             if host not in found or player:
-                found[host] = dict(player=player, location=headers.get('location',''), server=headers.get('server','')[:100])
+                found[host] = dict(player=player, identifier=headers.get('usn','').split('::')[0][:128], location=headers.get('location',''), server=headers.get('server','')[:100])
     def resolve(pair):
         host, info = pair
         info.update(device_details(host, info.pop('location')))
