@@ -2,15 +2,15 @@
 
 [🇬🇧 English](README.md) · **🇪🇸 Español** · [🇫🇷 Français](README.fr.md) · [🇩🇪 Deutsch](README.de.md) · [🇮🇹 Italiano](README.it.md) · [🇵🇹 Português](README.pt.md) · [🇷🇺 Русский](README.ru.md) · [🇨🇳 简体中文](README.zh-Hans.md)
 
-# Nautilus 0.1.2
+# Nautilus 0.1.3
 
 Comparte películas y series desde tu Mac con el televisor o el móvil por DLNA.
 
-**En preparación** · Mac Intel · macOS 13+ · Python 3.9+
+**Versión estable** · Mac Intel · macOS 13+ · Python 3.9+
 
-[![Nautilus 0.1.2 · Mac Intel · En preparación](Screenshots/Download-es.svg)](https://github.com/kaoskinkae/Nautilus/releases/download/v0.1.2/Nautilus-0.1.2-Intel.zip)
+[![Nautilus 0.1.3 · Mac Intel · Versión estable](Screenshots/Download-es.svg)](https://github.com/kaoskinkae/Nautilus/releases/download/v0.1.3/Nautilus-0.1.3-Intel.zip)
 
-[Xcode](https://github.com/kaoskinkae/Nautilus/archive/refs/tags/v0.1.2.zip) · [Cambios](CHANGELOG.md) · [Informar de un error](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
+[Xcode](https://github.com/kaoskinkae/Nautilus/archive/refs/tags/v0.1.3.zip) · [Cambios](CHANGELOG.md) · [Informar de un error](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
 
 **Código fuente** · macOS 13+ · Swift 5.9+ · Python 3.9+
 

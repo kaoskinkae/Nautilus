@@ -10,7 +10,7 @@ DEVICE = 'urn:schemas-upnp-org:device:MediaServer:1'
 CD = 'urn:schemas-upnp-org:service:ContentDirectory:1'
 CM = 'urn:schemas-upnp-org:service:ConnectionManager:1'
 GROUP = ('239.255.255.250', 1900)
-SERVER = 'macOS/26 UPnP/1.0 Nautilus/0.1.2'
+SERVER = 'macOS/26 UPnP/1.0 Nautilus/0.1.3'
 MIME = dict(mp4='video/mp4', m4v='video/mp4', mov='video/quicktime',
             avi='video/x-msvideo', mkv='video/x-matroska', webm='video/webm',
             mpg='video/mpeg', mpeg='video/mpeg', ts='video/mp2t', m2ts='video/mp2t')
@@ -140,11 +140,11 @@ def scpd(service):
             f'<actionList>{actions}</actionList><serviceStateTable>{"".join(states.values())}</serviceStateTable></scpd>')
 
 
-ICONS = {f'/nautilus-{n}.png': Path(__file__).with_name(f'nautilus-{n}.png') for n in (48,120,256)}
+ICONS = {f'/nautilus-{n}.png': Path(__file__).with_name(f'nautilus-{n}.png') for n in (512,256,120,48)}
 
 
-def description(name):
-    icons = ''.join(f'<icon><mimetype>image/png</mimetype><width>{n}</width><height>{n}</height><depth>24</depth><url>/nautilus-{n}.png</url></icon>' for n in (48,120,256) if ICONS[f'/nautilus-{n}.png'].is_file())
+def description(name, sizes=(512,256,120,48)):
+    icons = ''.join(f'<icon><mimetype>image/png</mimetype><width>{n}</width><height>{n}</height><depth>24</depth><url>/nautilus-{n}.png</url></icon>' for n in sizes if ICONS[f'/nautilus-{n}.png'].is_file())
     icon_list = '<iconList>'+icons+'</iconList>' if icons else ''
     services = ''
     for service in ACTIONS:
@@ -164,6 +164,7 @@ class Handler(BaseHTTPRequestHandler):
     def xml(self, body):
         data = ('<?xml version="1.0" encoding="utf-8"?>'+body).encode()
         self.send_response(200)
+        self.send_header('Vary', 'User-Agent')
         self.send_header('Content-Type', 'text/xml; charset=utf-8')
         self.send_header('Content-Length', str(len(data)))
         self.end_headers()
@@ -209,6 +210,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path in docs:
             self.activity('visit')
+            if self.path == '/device.xml' and '8player' in self.headers.get('User-Agent','').lower() and ICONS['/nautilus-512.png'].is_file():
+                return self.xml(description(config['name'], (512,)))
             return self.xml(docs[self.path])
         match = re.fullmatch(r'/video/([0-9]+)', self.path)
         sub = re.fullmatch(r'/subtitles/([0-9]+)[.](srt|vtt|ass|ssa)', self.path)

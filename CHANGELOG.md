@@ -1,3 +1,8 @@
+# Nautilus 0.1.3 — Stable · Intel
+
+- Serve a 512 × 512 PNG from the original artwork for 8player.
+- Offer 512, 256, 120 and 48 pixel icons to other UPnP clients.
+
 # Nautilus 0.1.2 — Intel preview
 
 - Single Películas library, configurable refresh interval and new video counts.
