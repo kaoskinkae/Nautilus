@@ -1,0 +1,119 @@
+import SwiftUI
+
+struct MediaDevice: Decodable {
+    let player: Bool
+    let friendlyName, manufacturer, modelName, modelDescription, server: String?
+    func identity(_ agent: String, _ t: [String]) -> (String,String) {
+        let info = [modelName,modelDescription,friendlyName,server,agent].compactMap{$0}.joined(separator:" ").lowercased()
+        func has(_ tokens:[String]) -> Bool { tokens.contains { info.contains($0) } }
+        if has(["appletv","apple tv","tvos"]) { return ("appletv","Apple TV") }
+        if has(["android tv","androidtv","google tv","googletv","bravia","webos","smarttv","smart-tv","smart tv","hbbtv","netcast","tizen tv","[tv]"]) || info.range(of:"\\btv\\b",options:.regularExpression) != nil {
+            return ("tv",has(["android","google tv"]) ? "Android TV" : "TV")
+        }
+        if has(["ipad","ipados"]) { return ("ipad","iPad") }
+        if has(["iphone"]) { return ("iphone","iPhone") }
+        if has(["android"]) {
+            return has(["mobile","phone","smartphone"]) ? ("smartphone","Android · "+t[9]) : ("apps.iphone","Android")
+        }
+        if has(["ios/"," ios ","cfnetwork"]) { return ("apple.logo",has(["ios/"," ios "]) ? "iOS" : "Apple") }
+        return (player ? "play.rectangle" : "externaldrive.connected.to.line.below",player ? t[7] : t[8])
+    }
+}
+
+@MainActor final class Discovery: ObservableObject {
+    @Published var devices = [String:MediaDevice]()
+    @Published var busy = false
+    @Published var failed = false
+    func search() {
+        guard !busy else { return }
+        busy = true
+        failed = false
+        Task {
+            let result = await Task.detached(priority:.utility) { () -> [String:MediaDevice]? in
+                let child = Process(), pipe = Pipe()
+                child.executableURL = URL(fileURLWithPath:"/usr/bin/env")
+                child.environment = ["PATH":"/Library/Frameworks/Python.framework/Versions/Current/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"]
+                child.arguments = ["python3","-I",assets.appendingPathComponent("server.py").path,"--devices"]
+                child.standardOutput = pipe
+                do { try child.run() } catch { return nil }
+                DispatchQueue.global().asyncAfter(deadline:.now()+10) {
+                    if child.isRunning { child.terminate() }
+                }
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                child.waitUntilExit()
+                return try? JSONDecoder().decode([String:MediaDevice].self,from:data)
+            }.value
+            devices = result ?? [:]
+            failed = result == nil
+            busy = false
+        }
+    }
+}
+
+struct Devices: View {
+    @ObservedObject var library: Library
+    @StateObject private var discovery = Discovery()
+    @AppStorage("introLanguage") var language = Locale.preferredLanguages.first.map { String($0.prefix(2)) } ?? "es"
+    private var t:[String] {
+        switch language {
+        case "en": return ["DLNA devices","Lists devices advertising media services on your network. Some phones appear only when their DLNA app opens Nautilus. A recent request does not mean playback.","Search","Searching…","No devices found","Detected","Sending data","Player","Server","Phone","Last access","Check Python and local network access."]
+        case "fr": return ["Appareils DLNA","Appareils qui annoncent leurs services multimédias sur le réseau. Certains téléphones apparaissent uniquement quand leur application DLNA ouvre Nautilus. Un accès ne garantit pas la lecture.","Rechercher","Recherche…","Aucun appareil détecté","Détecté","Envoi","Lecteur","Serveur","Mobile","Dernier accès","Vérifiez Python et l’accès au réseau local."]
+        case "de": return ["DLNA-Geräte","Hier erscheinen Geräte mit Mediendiensten im Netzwerk. Einige Handys erscheinen erst beim Zugriff auf Nautilus über eine DLNA-App. Ein Zugriff bedeutet nicht unbedingt Wiedergabe.","Suchen","Suche…","Keine Geräte gefunden","Erkannt","Übertragung","Player","Server","Handy","Letzter Zugriff","Python und lokalen Netzwerkzugriff prüfen."]
+        case "it": return ["Dispositivi DLNA","Elenca i dispositivi che offrono servizi multimediali in rete. Alcuni telefoni appaiono solo quando la loro app DLNA apre Nautilus. Un accesso non indica sempre la riproduzione.","Cerca","Ricerca…","Nessun dispositivo","Rilevato","Invio in corso","Lettore","Server","Cellulare","Ultimo accesso","Verifica Python e l’accesso alla rete locale."]
+        case "pt": return ["Equipamentos DLNA","Mostra equipamentos que anunciam serviços multimédia na rede. Certos telemóveis só aparecem ao abrir o Nautilus numa aplicação DLNA. Um acesso não garante reprodução.","Procurar","A procurar…","Nenhum equipamento","Detetado","A enviar","Leitor","Servidor","Telemóvel","Último acesso","Verifique o Python e o acesso à rede local."]
+        case "ru": return ["Устройства DLNA","Здесь видны устройства с медиасервисами в сети. Некоторые телефоны появятся только после открытия Nautilus через приложение DLNA. Обращение не означает воспроизведение.","Поиск","Поиск…","Нет устройств","Обнаружено","Передача","Плеер","Сервер","Телефон","Последний доступ","Проверьте Python и доступ к локальной сети."]
+        case "zh": return ["DLNA 设备","显示在局域网中广播媒体服务的设备。部分手机只有在使用 DLNA 应用访问 Nautilus 时才会显示。最近访问并不代表正在播放。","搜索","搜索中…","未发现设备","已发现","传输中","播放器","服务器","手机","上次访问","请检查 Python 和本地网络权限。"]
+        default: return ["Equipos DLNA","Aquí aparecen los equipos que anuncian servicios multimedia en tu red. Algunos móviles solo aparecen al abrir Nautilus desde una app DLNA. Un acceso reciente no implica que estén reproduciendo.","Buscar","Buscando…","No se han detectado equipos","Detectado","Enviando datos","Reproductor","Servidor","Móvil","Último acceso","Comprueba Python y el permiso de red local."]
+        }
+    }
+    private var addresses:[String] { Set(discovery.devices.keys).union(library.devices.keys).sorted() }
+    private func row(_ ip:String) -> some View {
+        let client = library.devices[ip]
+        let device = discovery.devices[ip] ?? MediaDevice(player:true,friendlyName:nil,manufacturer:nil,modelName:nil,modelDescription:nil,server:nil)
+        let (icon,kind) = device.identity(client?.agent ?? "",t)
+        let title = [device.friendlyName,device.modelName].compactMap{$0}.first { !$0.isEmpty } ?? kind
+        return HStack(spacing:10) {
+            Image(systemName:icon).font(.title2).foregroundStyle(.teal).frame(width:28)
+            VStack(alignment:.leading,spacing:3) {
+                Text(title).bold().lineLimit(1).help(title)
+                Text((title == kind ? "" : kind+" · ")+ip).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            VStack(alignment:.trailing,spacing:3) {
+                if (client?.transfers ?? 0) > 0 { Text(t[6]).foregroundStyle(.green) }
+                else if discovery.devices[ip] != nil { Text(t[5]).foregroundStyle(.teal) }
+                if let client {
+                    HStack(spacing:4) { Text(t[10]); Text(client.last,style:.time) }
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }.fixedSize()
+        }.padding(.vertical,4)
+    }
+    var body: some View {
+        VStack(alignment:.leading,spacing:10) {
+            HStack {
+                Text(t[0]).font(.title3.bold())
+                Spacer()
+                if discovery.busy { ProgressView().controlSize(.small) }
+                Button { discovery.search() } label: { Label(t[2],systemImage:"arrow.clockwise") }.disabled(discovery.busy)
+            }
+            Text(t[1]).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            List(addresses,id:\.self) { ip in row(ip) }.clipShape(RoundedRectangle(cornerRadius:10)).overlay {
+                if addresses.isEmpty {
+                    VStack(spacing:8) {
+                        Image(systemName:"network").font(.title).foregroundStyle(.teal)
+                        Text(discovery.busy ? t[3] : discovery.failed ? t[11] : t[4]).font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            HStack {
+                Label(t[5]+" · "+String(discovery.devices.count),systemImage:"antenna.radiowaves.left.and.right")
+                Spacer()
+                Label(t[6]+" · "+String(library.devices.values.filter{$0.transfers > 0}.count),systemImage:"arrow.up.circle")
+            }.font(.caption).foregroundStyle(.secondary)
+        }.onAppear { discovery.search() }
+        .onReceive(Timer.publish(every:30,on:.main,in:.common).autoconnect()) { _ in
+            if NSApp.keyWindow != nil { discovery.search() }
+        }
+    }
+}

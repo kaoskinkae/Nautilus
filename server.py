@@ -266,10 +266,73 @@ def discover(ip):
             print('Servidor activo · '+ip, flush=True)
 
 
+def device_details(host, location):
+    from urllib.parse import urlsplit
+    from http.client import HTTPConnection, HTTPException
+    try:
+        url = urlsplit(location)
+        if url.scheme != 'http' or url.hostname != host or url.username is not None:
+            return {}
+        conn = HTTPConnection(host, url.port or 80, timeout=1)
+        try:
+            conn.request('GET', (url.path or '/') + ('?' + url.query if url.query else ''))
+            res = conn.getresponse()
+            if res.status != 200:
+                return {}
+            raw = res.read(131073)
+            if len(raw) > 131072 or b'<!' in raw or b'\x00' in raw:
+                return {}
+            device = ET.fromstring(raw).find('{*}device')
+            if device is None:
+                return {}
+            return {k: ' '.join((device.findtext('{*}'+k) or '').split())[:80]
+                    for k in ('friendlyName', 'manufacturer', 'modelName', 'modelDescription')}
+        finally:
+            conn.close()
+    except (OSError, ValueError, HTTPException, ET.ParseError):
+        return {}
+
+
+def find_media(ip, network):
+    from concurrent.futures import ThreadPoolExecutor
+    found = {}
+    renderer = DEVICE.replace('MediaServer', 'MediaRenderer')
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.bind((ip, 0))
+        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(ip))
+        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 1)
+        for target in (renderer, DEVICE):
+            sock.sendto(('M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\n'
+                         'MAN: "ssdp:discover"\r\nMX: 2\r\nST: '+target+'\r\n\r\n').encode(), GROUP)
+        deadline = time.monotonic() + 2.6
+        while time.monotonic() < deadline and len(found) < 40:
+            sock.settimeout(max(0.01, deadline-time.monotonic()))
+            try:
+                packet, (host, _) = sock.recvfrom(8192)
+            except socket.timeout:
+                break
+            if host == ip or ipaddress.ip_address(host) not in network:
+                continue
+            lines = packet.decode('latin1').splitlines()
+            if not lines or not lines[0].startswith('HTTP/1.1 200'):
+                continue
+            headers = {k.lower(): v.strip() for k,v in (line.split(':',1) for line in lines[1:] if ':' in line)}
+            kind = headers.get('st','').rsplit(':',1)[0].lower()
+            if kind not in (renderer[:-2].lower(), DEVICE[:-2].lower()):
+                continue
+            player = kind == renderer[:-2].lower()
+            if host not in found or player:
+                found[host] = dict(player=player, location=headers.get('location',''), server=headers.get('server','')[:100])
+    def resolve(pair):
+        host, info = pair
+        info.update(device_details(host, info.pop('location')))
+        return host, info
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        return dict(pool.map(resolve, found.items()))
+
+
 if __name__ == '__main__':
     import subprocess
-    config = json.loads(sys.stdin.readline())
-    nodes, children = catalog(config)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
         probe.connect(GROUP)
         ip = probe.getsockname()[0]
@@ -278,6 +341,11 @@ if __name__ == '__main__':
     network = ipaddress.ip_network((ip, bin(int(mask, 16)).count("1")), strict=False)
     if not network.is_private:
         sys.exit('Se necesita una red privada')
+    if sys.argv[1:] == ['--devices']:
+        print(json.dumps(find_media(ip, network)))
+        sys.exit(0)
+    config = json.loads(sys.stdin.readline())
+    nodes, children = catalog(config)
     uid = 'uuid:'+str(uuid.uuid5(uuid.NAMESPACE_DNS, socket.gethostname()+'.nautilus'))
     http = LocalServer((ip, 0), Handler)
     base = f'http://{ip}:{http.server_port}'

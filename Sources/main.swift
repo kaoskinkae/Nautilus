@@ -202,27 +202,7 @@ struct Panel: View {
                 case 1:
                     Folders(library:library)
                 case 2:
-                    VStack(alignment:.leading,spacing:12) {
-                        Text("Equipos conectados").font(.title2.bold())
-                        Text("Actividad desde el inicio del servidor").foregroundStyle(.secondary)
-                        List(library.devices.keys.sorted(),id:\.self) { ip in
-                            if let client = library.devices[ip] {
-                                HStack {
-                                    Image(systemName: "network").foregroundStyle(.teal)
-                                    VStack(alignment:.leading) {
-                                        Text(ip).bold()
-                                        Text(client.agent).font(.caption).lineLimit(1)
-                                    }
-                                    Spacer()
-                                    if client.transfers > 0 { Text("Enviando datos").foregroundColor(.green) }
-                                    else { Text(client.last,style:.relative).foregroundStyle(.secondary) }
-                                }
-                            }
-                        }.overlay {
-                            if library.devices.isEmpty { Text("Ningún equipo ha accedido todavía.").foregroundStyle(.secondary) }
-                        }
-                        Text("La hora indica el último acceso. El equipo puede haberse desconectado.").font(.caption)
-                    }
+                    Devices(library:library)
                 case 4:
                     VStack(alignment:.leading,spacing:14) {
                         formatGroup("Vídeo", "film", videoFormats, .blue)
