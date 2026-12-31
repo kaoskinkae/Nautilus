@@ -2,15 +2,15 @@
 
 **🇬🇧 English** · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇩🇪 Deutsch](README.de.md) · [🇮🇹 Italiano](README.it.md) · [🇵🇹 Português](README.pt.md) · [🇷🇺 Русский](README.ru.md) · [🇨🇳 简体中文](README.zh-Hans.md)
 
-# Nautilus 0.1
+# Nautilus 0.1.1
 
 Stream movies and TV shows from your Mac to your TV or phone over DLNA.
 
 **Pre-release** · Mac Intel · macOS 13+ · Python 3.9+
 
-[![Nautilus 0.1 · Mac Intel · Pre-release](Screenshots/Download-en.svg)](https://github.com/kaoskinkae/Nautilus/releases/download/v0.1/Nautilus-0.1-Intel.zip)
+[![Nautilus 0.1.1 · Mac Intel · Pre-release](Screenshots/Download-en.svg)](https://github.com/kaoskinkae/Nautilus/releases/download/v0.1.1/Nautilus-0.1.1-Intel.zip)
 
-[Xcode](https://github.com/kaoskinkae/Nautilus/archive/refs/tags/v0.1.zip) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
+[Xcode](https://github.com/kaoskinkae/Nautilus/archive/refs/tags/v0.1.1.zip) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
 
 **Source code** · macOS 13+ · Swift 5.9+ · Python 3.9+
 
@@ -20,4 +20,4 @@ Share folders only on trusted networks. Direct playback depends on your device.
 
 Build with Swift 5.9+ on macOS 13+ using `bash build.sh`. Install Python 3.9+ for the server. Run `python3 test_server.py` for the local integration test.
 
-Direct playback only. Files are shared without passwords on the local subnet, including supported audio files in selected folders. Device activity is based on requests. Discovery and playback on physical TVs and phones still need verification.
+Direct playback only. Files are shared without passwords on the local subnet, including supported audio files in selected folders. Start the server in Opciones → Servidor. Closing the window keeps the server running. Devices appear through discovery or recent requests. Discovery and playback on physical TVs and phones still need verification.
