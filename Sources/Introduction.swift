@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct Introduction: View {
+    @ObservedObject var library: Library
+    @StateObject private var updates = Updates()
+    @AppStorage("lastCheck") var lastCheck = 0.0
     @State private var diving = false
     @AppStorage("introLanguage") private var language = Locale.preferredLanguages.first.map { String($0.prefix(2)) } ?? "es"
     private let texts = [
@@ -15,6 +18,11 @@ struct Introduction: View {
     ]
     private var t:[String] { texts[language] ?? texts["es"]! }
     private var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "0.1" }
+    @ViewBuilder func mark(_ file:String,_ w:CGFloat,_ h:CGFloat) -> some View {
+        if let img = NSImage(contentsOf:assets.appendingPathComponent(file+".png")) {
+            Image(nsImage:img).resizable().scaledToFit().frame(width:w,height:h).accessibilityLabel(file)
+        }
+    }
     var body: some View {
         VStack(alignment:.leading,spacing:12) {
             HStack(spacing:20) {
@@ -37,13 +45,38 @@ struct Introduction: View {
             }
             Text(t[1]).font(.system(size:14)).lineSpacing(3).fixedSize(horizontal:false,vertical:true)
             Spacer()
-            VStack(alignment:.leading,spacing:10) {
-                Label("DLNA · UPnP AV",systemImage:"network")
-                Label("macOS · Intel",systemImage:"desktopcomputer")
-                Link(destination:URL(string:"https://github.com/kaoskinkae/Nautilus")!) {
-                    Label("GitHub · kaoskinkae/Nautilus",systemImage:"arrow.up.right.square")
+            HStack(spacing:16) {
+                mark("DLNA",82,38).padding(5).background(Color(red:0.06,green:0.15,blue:0.22),in:RoundedRectangle(cornerRadius:9))
+                Label("macOS",systemImage:"apple.logo").font(.headline)
+                mark("Intel",38,38).overlay(Text("intel").font(.system(size:10,weight:.heavy)).foregroundStyle(.black))
+                Spacer()
+                Link(destination:URL(string:"https://github.com/kaoskinkae")!) {
+                    HStack(spacing:5) {
+                        mark("GitHub",28,28).clipShape(Circle())
+                        Text("kaoskinkae").bold()
+                        Image(systemName:"arrow.up.right")
+                    }
                 }
-            }.foregroundStyle(.secondary)
+            }
+            Spacer()
+            HStack {
+                Button { Task { await updates.check(manual:true) } } label: {
+                    Label("Actualizaciones",systemImage:"arrow.triangle.2.circlepath")
+                }
+                Spacer()
+                Button { NSApp.terminate(nil) } label: {
+                    Label("Salir",systemImage:"power")
+                }.help("Detener el servidor DLNA y salir de Nautilus")
+            }
+            HStack {
+                Text("Compilación · "+(Bundle.main.object(forInfoDictionaryKey:"BuildDate") as? String ?? version))
+                Spacer()
+                Circle().fill(library.process == nil ? Color.secondary : Color.green).frame(width:7,height:7)
+                Text(library.status).lineLimit(1)
+            }.foregroundStyle(.secondary).font(.caption)
+            if lastCheck > 0 {
+                Text("Última comprobación · "+Date(timeIntervalSince1970:lastCheck).formatted(date:.abbreviated,time:.shortened)).font(.caption).foregroundStyle(.secondary)
+            }
             Spacer()
             Divider()
             HStack {
@@ -52,5 +85,7 @@ struct Introduction: View {
                 Text("© 2026 "+t[4]).foregroundStyle(.secondary)
             }.font(.caption)
         }.sheet(isPresented:$diving) { DeepSea() }
+        .sheet(isPresented:$updates.showing) { UpdatePanel(model:updates) }
+        .task { await updates.check(manual:false) }
     }
 }

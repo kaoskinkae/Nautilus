@@ -10,7 +10,7 @@ DEVICE = 'urn:schemas-upnp-org:device:MediaServer:1'
 CD = 'urn:schemas-upnp-org:service:ContentDirectory:1'
 CM = 'urn:schemas-upnp-org:service:ConnectionManager:1'
 GROUP = ('239.255.255.250', 1900)
-SERVER = 'macOS/26 UPnP/1.0 Nautilus/0.1'
+SERVER = 'macOS/26 UPnP/1.0 Nautilus/0.1.2'
 MIME = dict(mp4='video/mp4', m4v='video/mp4', mov='video/quicktime',
             avi='video/x-msvideo', mkv='video/x-matroska', webm='video/webm',
             mpg='video/mpeg', mpeg='video/mpeg', ts='video/mp2t', m2ts='video/mp2t')
@@ -40,8 +40,8 @@ def catalog(config):
             children[key] = []
         return key
 
+    category = add('0', 'Películas')
     for kind in ('Películas', 'Series'):
-        category = add('0', kind)
         for filename in config['files'].get(kind, []):
             file = Path(filename)
             roots = [Path(p) for p, k in config['roots'].items()
@@ -140,7 +140,12 @@ def scpd(service):
             f'<actionList>{actions}</actionList><serviceStateTable>{"".join(states.values())}</serviceStateTable></scpd>')
 
 
+ICONS = {f'/nautilus-{n}.png': Path(__file__).with_name(f'nautilus-{n}.png') for n in (48,120,256)}
+
+
 def description(name):
+    icons = ''.join(f'<icon><mimetype>image/png</mimetype><width>{n}</width><height>{n}</height><depth>24</depth><url>/nautilus-{n}.png</url></icon>' for n in (48,120,256) if ICONS[f'/nautilus-{n}.png'].is_file())
+    icon_list = '<iconList>'+icons+'</iconList>' if icons else ''
     services = ''
     for service in ACTIONS:
         label = service.split(':')[-2]
@@ -150,7 +155,7 @@ def description(name):
             '<specVersion><major>1</major><minor>0</minor></specVersion>'
             f'<device><deviceType>{DEVICE}</deviceType><friendlyName>{escape(name)}</friendlyName>'
             f'<manufacturer>kaoskinkae</manufacturer><modelName>Nautilus</modelName><UDN>{uid}</UDN>'
-            f'<dlna:X_DLNADOC>DMS-1.50</dlna:X_DLNADOC><serviceList>{services}</serviceList></device></root>')
+            f'<dlna:X_DLNADOC>DMS-1.50</dlna:X_DLNADOC>{icon_list}<serviceList>{services}</serviceList></device></root>')
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -193,6 +198,15 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400)
 
     def do_GET(self):
+        if self.path in ICONS and ICONS[self.path].is_file():
+            data = ICONS[self.path].read_bytes()
+            self.send_response(200)
+            self.send_header('Content-Type','image/png')
+            self.send_header('Content-Length',str(len(data)))
+            self.end_headers()
+            if self.command != 'HEAD':
+                self.wfile.write(data)
+            return
         if self.path in docs:
             self.activity('visit')
             return self.xml(docs[self.path])
@@ -225,6 +239,8 @@ class Handler(BaseHTTPRequestHandler):
                 ext = next(iter(captions(file)), None)
                 if ext:
                     self.send_header('CaptionInfo.sec', f'{base}/subtitles/{match[1]}.{ext}')
+            if self.headers.get('getcontentFeatures.dlna.org') == '1':
+                self.send_header('contentFeatures.dlna.org','DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000')
             self.send_header('Accept-Ranges', 'bytes')
             self.send_header('transferMode.dlna.org', 'Streaming')
             remaining = end-start+1
@@ -241,7 +257,8 @@ class Handler(BaseHTTPRequestHandler):
                         break
                     self.wfile.write(chunk)
                     remaining -= len(chunk)
-    
+            except (BrokenPipeError, ConnectionResetError, TimeoutError):
+                pass
             finally:
                 self.activity('end')
 
@@ -264,11 +281,12 @@ def discover(ip):
     sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, interface)
     sock.settimeout(2)
     next_notice = 0
+    intervals = iter((1, 3, 10))
     parent = os.getppid()
     while parent == os.getppid() and parent != 1:
         notify = time.monotonic() >= next_notice
         if notify:
-            next_notice = time.monotonic()+60
+            next_notice = time.monotonic()+next(intervals, 45)
             target, address = 'ssdp:all', GROUP
             prefix = 'NOTIFY * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nNTS: ssdp:alive\r\nNT'
         else:
@@ -284,7 +302,7 @@ def discover(ip):
             target = match[1].decode('ascii','ignore').strip()
             prefix = 'HTTP/1.1 200 OK\r\nEXT:\r\nST'
         for kind in ('upnp:rootdevice', uid, DEVICE, CD, CM):
-            if target not in ('ssdp:all', kind):
+            if target.lower() not in ('ssdp:all', kind.lower()):
                 continue
             usn = uid if kind == uid else uid+'::'+kind
             sock.sendto((f'{prefix}: {kind}\r\nUSN: {usn}\r\nLOCATION: {base}/device.xml\r\n'
@@ -374,7 +392,10 @@ if __name__ == '__main__':
     config = json.loads(sys.stdin.readline())
     nodes, children = catalog(config)
     uid = 'uuid:'+str(uuid.uuid5(uuid.NAMESPACE_DNS, socket.gethostname()+'.nautilus'))
-    http = LocalServer((ip, 0), Handler)
+    try:
+        http = LocalServer((ip, 8896), Handler)
+    except OSError:
+        http = LocalServer((ip, 0), Handler)
     base = f'http://{ip}:{http.server_port}'
     docs = {'/device.xml': description(config['name'])}
     docs.update({'/'+s.split(':')[-2]+'.xml': scpd(s) for s in ACTIONS})

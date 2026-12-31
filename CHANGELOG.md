@@ -1,3 +1,11 @@
+# Nautilus 0.1.2 — Intel preview
+
+- Single Películas library, configurable refresh interval and new video counts.
+- Four folder rows and six device rows with connection details and editable aliases.
+- Improved SSDP announcements, preferred HTTP port 8896 and three sizes of server icon.
+- GitHub release history, optional update checks at launch and manual ZIP downloads.
+- Run python3 test_discovery.py on a trusted LAN for a temporary synthetic streaming test.
+
 # Nautilus 0.1.1 — Intel preview
 
 - Keep serving files with the window closed. Reopen Nautilus from Finder to manage or quit it.

@@ -69,6 +69,7 @@ struct Devices: View {
     }
     @State private var aliases = UserDefaults.standard.dictionary(forKey:"deviceNames") as? [String:String] ?? [:]
     @State private var editing: String?
+    @State private var details: String?
     @State private var draft = ""
     private var editLabels:[String] {
         switch language {
@@ -124,13 +125,27 @@ struct Devices: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }.fixedSize()
+            Button { details = ip } label: { Image(systemName:"info.circle") }
+                .buttonStyle(.borderless)
+                .popover(isPresented:Binding(get:{ details == ip },set:{ if !$0 { details = nil } })) {
+                    VStack(alignment:.leading,spacing:6) {
+                        Text(title).bold()
+                        Text(kind+" · "+ip)
+                        Text([device.manufacturer,device.modelName,device.modelDescription,device.server,device.identifier].compactMap{$0}.filter{!$0.isEmpty}.joined(separator:"\n"))
+                        if let client {
+                            Text(client.agent)
+                            Text(t[10]+" · "+client.last.formatted())
+                            Text("HTTP · "+String(client.requests)+"     ↑ "+String(client.transfers))
+                        }
+                    }.frame(width:290,alignment:.leading).padding().textSelection(.enabled)
+                }
             Button {
                 draft = title
                 editing = key
             } label: {
                 Image(systemName:"pencil.circle").font(.title3).foregroundStyle(.teal)
             }.buttonStyle(.borderless).help(editLabels[0]).accessibilityLabel(editLabels[0])
-        }.padding(.vertical,4)
+        }.padding(.horizontal,8)
     }
     var body: some View {
         VStack(alignment:.leading,spacing:10) {
@@ -141,14 +156,25 @@ struct Devices: View {
                 Button { discovery.search() } label: { Label(t[2],systemImage:"arrow.clockwise") }.disabled(discovery.busy)
             }
             Text(t[1]).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            List(addresses,id:\.self) { ip in row(ip) }.clipShape(RoundedRectangle(cornerRadius:10)).overlay {
-                if addresses.isEmpty {
-                    VStack(spacing:8) {
-                        Image(systemName:"network").font(.title).foregroundStyle(.teal)
-                        Text(discovery.busy ? t[3] : discovery.failed ? t[11] : t[4]).font(.callout).foregroundStyle(.secondary)
+            let ips = addresses
+            ScrollView {
+                LazyVStack(spacing:0) {
+                    ForEach(0..<max(6,ips.count),id:\.self) { index in
+                        Group {
+                            if index < ips.count { row(ips[index]) }
+                            else {
+                                HStack {
+                                    Text(String(format:"%02d",index+1)).monospacedDigit()
+                                    Image(systemName:"network")
+                                    Spacer()
+                                }.padding(.horizontal,10).foregroundStyle(.secondary)
+                            }
+                        }.frame(height:39)
+                        Divider()
                     }
                 }
-            }
+            }.background(.thinMaterial,in:RoundedRectangle(cornerRadius:9))
+            if discovery.failed { Text(t[11]).font(.caption).foregroundStyle(.orange) }
             HStack {
                 Label(t[5]+" · "+String(discovery.devices.count),systemImage:"antenna.radiowaves.left.and.right")
                 Spacer()

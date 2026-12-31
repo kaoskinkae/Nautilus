@@ -6,14 +6,15 @@ let sections = ["Presentación","Carpetas","Equipos","Opciones","Formatos"]
 let icons = ["info.circle","folder","desktopcomputer","gearshape","play.rectangle"]
 let videoFormats = ["mp4","mkv","avi","m4v","mov","ts","webm","mpg","mpeg","m2ts"]
 let audioFormats = ["mp3","aac","m4a","wav","flac","ogg"]
-let categories = ["Películas","Series"]
+let categories = ["Películas"]
 struct Client {
     var agent: String
     var last = Date()
+    var requests = 0
     var transfers = 0
 }
 class Library: ObservableObject {
-    @Published var roots = UserDefaults.standard.dictionary(forKey:"folders") as? [String:String] ?? [:]
+    @Published var roots = (UserDefaults.standard.dictionary(forKey:"folders") as? [String:String] ?? [:]).mapValues { _ in "Películas" }
     @Published var files = [String:[String]]()
     @Published var status = "Servidor detenido"
     @Published var process: Process?
@@ -23,6 +24,7 @@ class Library: ObservableObject {
         let parts = line.components(separatedBy:"\t")
         guard parts.count == 3 else { status = line; return }
         var device = devices[parts[1]] ?? Client(agent:parts[2])
+        if parts[0] != "end" { device.requests += 1 }
         device.last = Date()
         device.agent = parts[2]
         if parts[0] == "start" { device.transfers += 1 }
@@ -32,9 +34,12 @@ class Library: ObservableObject {
     private var timer: Timer?
     private var channel: FileHandle?
     private let writer = DispatchQueue(label:"Nautilus.catalog")
+    @Published var lastScan: Date?
+    @Published var additions = [0]
     @Published var nextScan: Date?
     @Published var minutes = UserDefaults.standard.object(forKey:"minutes") as? Int ?? 5 {
         didSet {
+            minutes = min(525600,max(1,minutes))
             UserDefaults.standard.set(minutes,forKey:"minutes")
             schedule()
         }
@@ -43,7 +48,7 @@ class Library: ObservableObject {
         timer?.invalidate()
         nextScan = nil
         guard !roots.isEmpty, !scanning else { return }
-        let date = Date().addingTimeInterval(Double(minutes)*60)
+        let date = Date().addingTimeInterval(Double(min(525600,max(1,minutes)))*60)
         nextScan = date
         let task = Timer(fire:date,interval:0,repeats:false) { [weak self] _ in self?.scan() }
         timer = task
@@ -83,6 +88,12 @@ class Library: ObservableObject {
             let sorted = result.mapValues { Set($0).sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
             DispatchQueue.main.async {
                 guard self.revision == version else { return }
+                self.additions = categories.map { category in
+                    Set(sorted[category] ?? []).subtracting(self.files[category] ?? []).filter {
+                        videoFormats.contains(URL(fileURLWithPath:$0).pathExtension.lowercased())
+                    }.count
+                }
+                self.lastScan = folders.isEmpty ? nil : Date()
                 self.files = sorted
                 self.scanning = false
                 self.schedule()
@@ -203,7 +214,7 @@ struct Panel: View {
             Group {
                 switch tab {
                 case 0:
-                    Introduction()
+                    Introduction(library:library)
                 case 1:
                     Folders(library:library)
                 case 2:
@@ -234,9 +245,9 @@ struct Panel: View {
                             Spacer()
                             Button(library.process == nil ? "Iniciar servidor" : "Detener servidor") {
                                 if library.process == nil { library.start(name) } else { library.stop() }
-                            }.disabled(library.scanning || name.isEmpty || library.files.isEmpty)
+                            }.disabled(library.process == nil && (library.scanning || name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty))
                         }
-                        Text(library.files.isEmpty ? "Añade una carpeta con archivos para empezar." : "Acceso sin contraseña en tu red local.").font(.caption).foregroundStyle(.secondary)
+                        Text("DLNA · Acceso sin contraseña en tu red local.").font(.caption).foregroundStyle(.secondary)
                         Divider()
                         TextField("Nombre del servidor",text:$name).disabled(library.process != nil)
                         Toggle("Abrir Nautilus al iniciar sesión",isOn:$login).onChange(of:login) { value in

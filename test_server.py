@@ -14,6 +14,7 @@ class MediaTest(unittest.TestCase):
             video.write_bytes(b'0123456789')
             s.nodes, s.children = s.catalog({'roots': {str(root): 'Series'},
                                              'files': {'Series': [str(video)]}})
+            self.assertEqual(s.children["0"], ["1"])
             s.network = s.ipaddress.ip_network('127.0.0.0/8')
             s.uid = 'uuid:test'
             s.docs = {'/device.xml': s.description('Nautilus')}
@@ -26,7 +27,7 @@ class MediaTest(unittest.TestCase):
                     s.ET.fromstring(c.getresponse().read())
                     for service in s.ACTIONS:
                         s.ET.fromstring(s.scpd(service))
-                    for key, title in enumerate(['Películas', None, 'Serie A', 'T1', 'Uno & dos']):
+                    for key, title in enumerate(['Películas', 'Serie A', 'T1', 'Uno & dos']):
                         if not title:
                             continue
                         body = f'<Envelope><Body><u:Browse xmlns:u="{s.CD}"><ObjectID>{key}</ObjectID></u:Browse></Body></Envelope>'
@@ -39,21 +40,21 @@ class MediaTest(unittest.TestCase):
                     config = {'roots': {str(root): 'Series'}, 'files': {'Series': [str(earlier), str(video)]}}
                     s.refresh(config)
                     self.assertEqual(s.update_id, revision+1)
-                    self.assertEqual(s.children['4'], ['6','5'])
+                    self.assertEqual(s.children['3'], ['5','4'])
                     s.refresh(config)
                     self.assertEqual(s.update_id, revision+1)
-                    c.request('GET', '/video/5', headers={'Range': 'bytes=2-5'})
+                    c.request('GET', '/video/4', headers={'Range': 'bytes=2-5'})
                     response = c.getresponse()
                     self.assertEqual((response.status, response.read()), (206, b'2345'))
                     for ext, mime in s.SUBTITLES.items():
                         video.with_suffix('.'+ext).write_bytes(b'caption')
-                        url = '/subtitles/5.'+ext
-                        self.assertIn(url, s.browse({'ObjectID':'4'})['Result'])
+                        url = '/subtitles/4.'+ext
+                        self.assertIn(url, s.browse({'ObjectID':'3'})['Result'])
                         c.request('GET', url)
                         r = c.getresponse()
                         self.assertEqual((r.status, r.getheader('Content-Type'), r.read()), (200, mime, b'caption'))
                     earlier.with_suffix('.srt').symlink_to(video)
-                    c.request('GET', '/subtitles/6.srt')
+                    c.request('GET', '/subtitles/5.srt')
                     self.assertEqual(c.getresponse().status, 404)
                     c.request('GET', '/video/../server.py')
                     self.assertEqual(c.getresponse().status, 404)
