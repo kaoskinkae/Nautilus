@@ -138,6 +138,15 @@ class Library: ObservableObject {
 struct Panel: View {
     @ObservedObject var library: Library
     @State var tab = 0
+    @State private var optionsTab = 0
+    @AppStorage("appearance") var mode = 0
+    @AppStorage("glassTransparency") var transparency = 0.65
+    @AppStorage("accent") var accent = 0
+    @Environment(\.accessibilityReduceTransparency) var reduced
+    @AppStorage("introLanguage") var language = Locale.preferredLanguages.first.map { String($0.prefix(2)) } ?? "es"
+    private func applyAppearance() {
+        (NSApp.delegate as? NautilusDelegate)?.applyAppearance(mode)
+    }
     @AppStorage("serverName") var name = "Nautilus"
     @State var login = SMAppService.mainApp.status == .enabled
     @State var error = ""
@@ -167,9 +176,9 @@ struct Panel: View {
                     }
                     .font(.system(size:13))
                     .padding(.horizontal,7).frame(height:26)
-                    .background(Color.accentColor.opacity(tab == i ? 0.19 : 0),in:RoundedRectangle(cornerRadius:6))
+                    .background(AppearanceSettings.colors[accent].opacity(tab == i ? 0.19 : 0),in:RoundedRectangle(cornerRadius:6))
                     .overlay(alignment:.leading) {
-                        if tab == i { Capsule().fill(Color.accentColor).frame(width:3,height:18) }
+                        if tab == i { Capsule().fill(AppearanceSettings.colors[accent]).frame(width:3,height:18) }
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityAddTraits(tab == i ? .isSelected : [])
             }
@@ -182,7 +191,15 @@ struct Panel: View {
             if sidebarVisible { sidebar }
             content.padding(.horizontal,24).padding(.top,60).padding(.bottom,24)
         }
-        .background(.regularMaterial)
+         .background {
+            if mode == 3 && !reduced {
+                GlassBackground()
+                Color(nsColor:.windowBackgroundColor).opacity(1 - transparency * 0.94)
+                LinearGradient(colors:[AppearanceSettings.colors[accent].opacity(0.15),.clear,.indigo.opacity(0.09)],startPoint:.topLeading,endPoint:.bottomTrailing)
+            } else {
+                Color(nsColor:.windowBackgroundColor)
+            }
+        }
         .overlay(alignment:.topLeading) {
             HStack(spacing:12) {
                 Button { sidebarVisible.toggle() } label: {
@@ -193,6 +210,8 @@ struct Panel: View {
             }.padding(.leading,96).padding(.top,8)
         }
         .frame(width:680,height:472).ignoresSafeArea()
+        .tint(AppearanceSettings.colors[accent])
+        .onChange(of:mode) { _ in applyAppearance() }
     }
     private var content: some View {
             Group {
@@ -210,6 +229,22 @@ struct Panel: View {
                         Text("Reproducción directa. El televisor o el móvil debe admitir el formato y los códecs del archivo.").font(.callout).foregroundStyle(.secondary)
                     }
                 default:
+                    let labels = AppearanceSettings.labels(language)
+                    VStack(spacing:20) {
+                        Picker("",selection:$optionsTab) {
+                            Text(labels[0]).tag(0)
+                            Text(labels[1]).tag(1)
+                        }.labelsHidden().pickerStyle(.segmented).frame(width:264)
+                        if optionsTab == 0 {
+                            AppearanceSettings()
+                        } else {
+                            serverControls
+                        }
+                    }
+                }
+            }.frame(maxWidth:.infinity,maxHeight:.infinity)
+    }
+    private var serverControls: some View {
                     VStack(alignment:.leading,spacing:14) {
                         HStack {
                             Circle().fill(library.process == nil ? Color.secondary : Color.green).frame(width:8,height:8)
@@ -237,9 +272,7 @@ struct Panel: View {
                             Spacer()
                             Button("Salir de Nautilus",role:.destructive) { NSApp.terminate(nil) }
                         }
-                    }.padding()
-                }
-            }.frame(maxWidth:.infinity,maxHeight:.infinity)
+                    }
     }
 }
 final class NautilusDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
@@ -250,6 +283,8 @@ final class NautilusDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate 
         let panel = NSWindow(contentRect:NSRect(x:0,y:0,width:680,height:472),
                              styleMask:[.titled,.closable,.miniaturizable,.fullSizeContentView],
                              backing:.buffered,defer:false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
         panel.title = "Nautilus"
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
@@ -261,6 +296,7 @@ final class NautilusDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate 
         panel.setContentSize(NSSize(width:680,height:472))
         panel.center()
         window = panel
+        applyAppearance(UserDefaults.standard.integer(forKey:"appearance"))
         let menu = NSMenu()
         let appMenu = NSMenu()
         menu.addItem(withTitle:"",action:nil,keyEquivalent:"").submenu = appMenu
@@ -278,6 +314,9 @@ final class NautilusDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate 
         if !loginLaunch { show() }
     }
 
+    func applyAppearance(_ mode:Int) {
+        window?.appearance = mode == 1 ? NSAppearance(named:.aqua) : mode == 2 ? NSAppearance(named:.darkAqua) : nil
+    }
     private func show() {
         NSApp.activate(ignoringOtherApps:true)
         window?.makeKeyAndOrderFront(nil)
