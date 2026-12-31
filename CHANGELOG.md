@@ -1,3 +1,13 @@
+# Nautilus 0.2.0 — Intel
+
+- Run the DLNA server without installing Python separately.
+- Buffer up to 16 MiB per buffered stream and show buffer activity.
+- Diagnose DLNA connectivity and optionally prevent sleep during playback.
+- Create compatible MP4 copies with bundled FFmpeg while keeping the original.
+- Refresh the server artwork and shared folder controls.
+
+Playback on LG and 8player is still being verified. Incomplete downloads may appear in the library before they are playable.
+
 # Nautilus 0.1.3 — Stable · Intel
 
 - Serve a 512 × 512 PNG from the original artwork for 8player.
