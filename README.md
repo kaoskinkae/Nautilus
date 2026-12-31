@@ -1,12 +1,20 @@
-<p align="center"><img src="Nautilus.jpg" width="220" alt="Nautilus"></p>
-<h1 align="center">Nautilus</h1>
-<p align="center">Created by <strong>kaoskinkae</strong> · Coding assistance by Codex</p>
+![Nautilus by kaoskinkae](Screenshots/Header.png)
 
-[English](README.md) · [Español](README.es.md)
+**🇬🇧 English** · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇩🇪 Deutsch](README.de.md) · [🇮🇹 Italiano](README.it.md) · [🇵🇹 Português](README.pt.md) · [🇷🇺 Русский](README.ru.md) · [🇨🇳 简体中文](README.zh-Hans.md)
 
-A small macOS app for sharing movies and TV series over a trusted home network. Choose folders, start the server and browse from a UPnP AV player.
+# Nautilus 0.1
 
-### Developer preview 0.1
+Stream movies and TV shows from your Mac to your TV or phone over DLNA.
+
+[![Source code](Screenshots/Download-en.svg)](https://github.com/kaoskinkae/Nautilus/archive/refs/heads/main.zip)
+
+[Xcode](Package.swift) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
+
+**Source code** · macOS 13+ · Swift 5.9+ · Python 3.9+
+
+`bash build.sh` · `python3 test_server.py`
+
+Share folders only on trusted networks. Direct playback depends on your device.
 
 Build with Swift 5.9+ on macOS 13+ using `bash build.sh`. Install Python 3.9+ for the server. Run `python3 test_server.py` for the local integration test.
 

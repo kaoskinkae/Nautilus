@@ -1,10 +1,20 @@
-<p align="center"><img src="Nautilus.jpg" width="220" alt="Nautilus"></p>
-<h1 align="center">Nautilus</h1>
-<p align="center">Creado por <strong>kaoskinkae</strong> · Asistencia de programación de Codex</p>
+![Nautilus by kaoskinkae](Screenshots/Header.png)
 
-[English](README.md) · [Español](README.es.md)
+[🇬🇧 English](README.md) · **🇪🇸 Español** · [🇫🇷 Français](README.fr.md) · [🇩🇪 Deutsch](README.de.md) · [🇮🇹 Italiano](README.it.md) · [🇵🇹 Português](README.pt.md) · [🇷🇺 Русский](README.ru.md) · [🇨🇳 简体中文](README.zh-Hans.md)
 
-### Versión de desarrollo 0.1
+# Nautilus 0.1
+
+Comparte películas y series desde tu Mac con el televisor o el móvil por DLNA.
+
+[![Código fuente](Screenshots/Download-es.svg)](https://github.com/kaoskinkae/Nautilus/archive/refs/heads/main.zip)
+
+[Xcode](Package.swift) · [Cambios](CHANGELOG.md) · [Informar de un error](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
+
+**Código fuente** · macOS 13+ · Swift 5.9+ · Python 3.9+
+
+`bash build.sh` · `python3 test_server.py`
+
+Comparte carpetas solo en redes de confianza. La reproducción directa depende del dispositivo.
 
 Servidor doméstico de películas y series para macOS 13 o posterior. Compila con Swift 5.9 o posterior mediante `bash build.sh`. El servidor necesita Python 3.9 o posterior. Ejecuta las pruebas con `python3 test_server.py`.
 
