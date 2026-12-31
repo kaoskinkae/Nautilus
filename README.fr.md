@@ -6,9 +6,11 @@
 
 Diffusez films et séries depuis votre Mac vers votre téléviseur ou téléphone via DLNA.
 
-[![Code source](Screenshots/Download-fr.svg)](https://github.com/kaoskinkae/Nautilus/archive/refs/heads/main.zip)
+**Préversion** · Mac Intel · macOS 13+ · Python 3.9+
 
-[Xcode](Package.swift) · [Historique](CHANGELOG.md) · [Signaler un bug](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
+[![Nautilus 0.1 · Mac Intel · Préversion](Screenshots/Download-fr.svg)](https://github.com/kaoskinkae/Nautilus/releases/download/v0.1/Nautilus-0.1-Intel.zip)
+
+[Xcode](https://github.com/kaoskinkae/Nautilus/archive/refs/tags/v0.1.zip) · [Historique](CHANGELOG.md) · [Signaler un bug](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
 
 **Code source** · macOS 13+ · Swift 5.9+ · Python 3.9+
 

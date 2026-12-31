@@ -6,9 +6,11 @@
 
 Stream movies and TV shows from your Mac to your TV or phone over DLNA.
 
-[![Source code](Screenshots/Download-en.svg)](https://github.com/kaoskinkae/Nautilus/archive/refs/heads/main.zip)
+**Pre-release** · Mac Intel · macOS 13+ · Python 3.9+
 
-[Xcode](Package.swift) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
+[![Nautilus 0.1 · Mac Intel · Pre-release](Screenshots/Download-en.svg)](https://github.com/kaoskinkae/Nautilus/releases/download/v0.1/Nautilus-0.1-Intel.zip)
+
+[Xcode](https://github.com/kaoskinkae/Nautilus/archive/refs/tags/v0.1.zip) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
 
 **Source code** · macOS 13+ · Swift 5.9+ · Python 3.9+
 

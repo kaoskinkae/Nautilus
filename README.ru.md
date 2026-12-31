@@ -6,9 +6,11 @@
 
 Смотрите фильмы и сериалы с Mac на телевизоре или телефоне через DLNA.
 
-[![Исходный код](Screenshots/Download-ru.svg)](https://github.com/kaoskinkae/Nautilus/archive/refs/heads/main.zip)
+**Предварительная версия** · Mac Intel · macOS 13+ · Python 3.9+
 
-[Xcode](Package.swift) · [История изменений](CHANGELOG.md) · [Сообщить об ошибке](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
+[![Nautilus 0.1 · Mac Intel · Предварительная версия](Screenshots/Download-ru.svg)](https://github.com/kaoskinkae/Nautilus/releases/download/v0.1/Nautilus-0.1-Intel.zip)
+
+[Xcode](https://github.com/kaoskinkae/Nautilus/archive/refs/tags/v0.1.zip) · [История изменений](CHANGELOG.md) · [Сообщить об ошибке](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
 
 **Исходный код** · macOS 13+ · Swift 5.9+ · Python 3.9+
 

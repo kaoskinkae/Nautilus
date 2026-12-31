@@ -6,9 +6,11 @@
 
 Comparte películas y series desde tu Mac con el televisor o el móvil por DLNA.
 
-[![Código fuente](Screenshots/Download-es.svg)](https://github.com/kaoskinkae/Nautilus/archive/refs/heads/main.zip)
+**En preparación** · Mac Intel · macOS 13+ · Python 3.9+
 
-[Xcode](Package.swift) · [Cambios](CHANGELOG.md) · [Informar de un error](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
+[![Nautilus 0.1 · Mac Intel · En preparación](Screenshots/Download-es.svg)](https://github.com/kaoskinkae/Nautilus/releases/download/v0.1/Nautilus-0.1-Intel.zip)
+
+[Xcode](https://github.com/kaoskinkae/Nautilus/archive/refs/tags/v0.1.zip) · [Cambios](CHANGELOG.md) · [Informar de un error](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
 
 **Código fuente** · macOS 13+ · Swift 5.9+ · Python 3.9+
 

@@ -6,9 +6,11 @@
 
 通过 DLNA 将 Mac 上的电影和电视剧串流到电视或手机。
 
-[![源代码](Screenshots/Download-zh-Hans.svg)](https://github.com/kaoskinkae/Nautilus/archive/refs/heads/main.zip)
+**预发布版** · Mac Intel · macOS 13+ · Python 3.9+
 
-[Xcode](Package.swift) · [更新日志](CHANGELOG.md) · [报告问题](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
+[![Nautilus 0.1 · Mac Intel · 预发布版](Screenshots/Download-zh-Hans.svg)](https://github.com/kaoskinkae/Nautilus/releases/download/v0.1/Nautilus-0.1-Intel.zip)
+
+[Xcode](https://github.com/kaoskinkae/Nautilus/archive/refs/tags/v0.1.zip) · [更新日志](CHANGELOG.md) · [报告问题](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
 
 **源代码** · macOS 13+ · Swift 5.9+ · Python 3.9+
 
