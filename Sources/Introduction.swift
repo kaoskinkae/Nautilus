@@ -1,8 +1,6 @@
 import SwiftUI
 
 struct Introduction: View {
-    @ObservedObject var library: Library
-    let name: String
     @State private var diving = false
     @AppStorage("introLanguage") private var language = Locale.preferredLanguages.first.map { String($0.prefix(2)) } ?? "es"
     private let texts = [
@@ -39,14 +37,13 @@ struct Introduction: View {
             }
             Text(t[1]).font(.system(size:14)).lineSpacing(3).fixedSize(horizontal:false,vertical:true)
             Spacer()
-            HStack {
-                Circle().fill(library.process == nil ? Color.secondary : Color.green).frame(width:8,height:8)
-                Text(library.scanning ? "…" : library.status).font(.callout)
-            }
-            Button(library.process == nil ? t[5] : t[6]) {
-                if library.process == nil { library.start(name) } else { library.stop() }
-            }.buttonStyle(.borderedProminent).tint(.teal).disabled(library.scanning || name.isEmpty || library.files.isEmpty)
-            Text(library.files.isEmpty ? t[7] : "DLNA · LAN").font(.caption).foregroundStyle(.secondary)
+            VStack(alignment:.leading,spacing:10) {
+                Label("DLNA · UPnP AV",systemImage:"network")
+                Label("macOS · Intel",systemImage:"desktopcomputer")
+                Link(destination:URL(string:"https://github.com/kaoskinkae/Nautilus")!) {
+                    Label("GitHub · kaoskinkae/Nautilus",systemImage:"arrow.up.right.square")
+                }
+            }.foregroundStyle(.secondary)
             Spacer()
             Divider()
             HStack {

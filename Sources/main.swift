@@ -95,7 +95,7 @@ class Library: ObservableObject {
     }
 }
 struct Panel: View {
-    @StateObject var library = Library()
+    @ObservedObject var library: Library
     @State var tab = 0
     @AppStorage("serverName") var name = "Nautilus"
     @State var login = SMAppService.mainApp.status == .enabled
@@ -151,16 +151,13 @@ struct Panel: View {
                 Text("Nautilus").font(.headline).foregroundStyle(.secondary)
             }.padding(.leading,96).padding(.top,8)
         }
-        .ignoresSafeArea().frame(width:680,height:472 - 32) // macOS adds a 32-point title bar
-        .onAppear { library.scan() }
-        .onDisappear { library.stop() }
-        .onReceive(NotificationCenter.default.publisher(for:NSApplication.willTerminateNotification)) { _ in library.stop() }
+        .frame(width:680,height:472).ignoresSafeArea()
     }
     private var content: some View {
             Group {
                 switch tab {
                 case 0:
-                    Introduction(library:library, name:name)
+                    Introduction()
                 case 1:
                     VStack {
                         List(library.roots.keys.sorted(),id:\.self) { path in
@@ -217,7 +214,17 @@ struct Panel: View {
                         Text("Reproducción directa. El televisor o el móvil debe admitir el formato y los códecs del archivo.").font(.callout).foregroundStyle(.secondary)
                     }
                 default:
-                    Form {
+                    VStack(alignment:.leading,spacing:14) {
+                        HStack {
+                            Circle().fill(library.process == nil ? Color.secondary : Color.green).frame(width:8,height:8)
+                            Text(library.scanning ? "Buscando archivos…" : library.status)
+                            Spacer()
+                            Button(library.process == nil ? "Iniciar servidor" : "Detener servidor") {
+                                if library.process == nil { library.start(name) } else { library.stop() }
+                            }.disabled(library.scanning || name.isEmpty || library.files.isEmpty)
+                        }
+                        Text(library.files.isEmpty ? "Añade una carpeta con archivos para empezar." : "Acceso sin contraseña en tu red local.").font(.caption).foregroundStyle(.secondary)
+                        Divider()
                         TextField("Nombre del servidor",text:$name).disabled(library.process != nil)
                         Toggle("Abrir Nautilus al iniciar sesión",isOn:$login).onChange(of:login) { value in
                             do {
@@ -226,15 +233,76 @@ struct Panel: View {
                             } catch { self.error = error.localizedDescription }
                         }
                         Text(error).font(.caption)
-                        Text("Nautilus 0.1 · Reproducción directa por DLNA").foregroundStyle(.secondary)
+                        Spacer()
+                        Divider()
+                        Text("Cerrar la ventana mantiene el servidor activo. Para volver, abre Nautilus desde Finder.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                        HStack {
+                            Button("Ocultar ventana") { NSApp.keyWindow?.performClose(nil) }
+                            Spacer()
+                            Button("Salir de Nautilus",role:.destructive) { NSApp.terminate(nil) }
+                        }
                     }.padding()
                 }
             }.frame(maxWidth:.infinity,maxHeight:.infinity)
     }
 }
-struct NautilusApp: App {
-    var body: some Scene {
-        Window("Nautilus",id:"main") { Panel() }.windowStyle(.hiddenTitleBar).windowResizability(.contentSize)
+final class NautilusDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    private let library = Library()
+    private var window: NSWindow?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let panel = NSWindow(contentRect:NSRect(x:0,y:0,width:680,height:472),
+                             styleMask:[.titled,.closable,.miniaturizable,.fullSizeContentView],
+                             backing:.buffered,defer:false)
+        panel.title = "Nautilus"
+        panel.titleVisibility = .hidden
+        panel.titlebarAppearsTransparent = true
+        panel.isReleasedWhenClosed = false
+        panel.delegate = self
+        let host = NSHostingView(rootView:Panel(library:library))
+        host.sizingOptions = []
+        panel.contentView = host
+        panel.setContentSize(NSSize(width:680,height:472))
+        panel.center()
+        window = panel
+        let menu = NSMenu()
+        let appMenu = NSMenu()
+        menu.addItem(withTitle:"",action:nil,keyEquivalent:"").submenu = appMenu
+        appMenu.addItem(withTitle:"Cerrar ventana",action:#selector(NSWindow.performClose(_:)),keyEquivalent:"w")
+        appMenu.addItem(withTitle:"Salir de Nautilus",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
+        let edit = NSMenu(title:"Editar")
+        menu.addItem(withTitle:"",action:nil,keyEquivalent:"").submenu = edit
+        for (title,action,key) in [("Cortar","cut:","x"),("Copiar","copy:","c"),("Pegar","paste:","v"),("Seleccionar todo","selectAll:","a")] {
+            edit.addItem(withTitle:title,action:Selector(action),keyEquivalent:key)
+        }
+        NSApp.mainMenu = menu
+        library.scan()
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        let loginLaunch = event?.paramDescriptor(forKeyword:keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+        if !loginLaunch { show() }
     }
+
+    private func show() {
+        NSApp.activate(ignoringOtherApps:true)
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    func windowShouldClose(_ sender:NSWindow) -> Bool {
+        sender.orderOut(nil)
+        NSApp.hide(nil)
+        return false
+    }
+
+    func applicationShouldHandleReopen(_ sender:NSApplication, hasVisibleWindows flag:Bool) -> Bool {
+        show()
+        return false
+    }
+
+    func applicationWillTerminate(_ notification:Notification) { library.stop() }
 }
-NautilusApp.main()
+
+let app = NSApplication.shared
+let delegate = NautilusDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+app.run()

@@ -1,11 +1,12 @@
 <plist version="1.0"><dict>
+<key>LSUIElement</key><true/>
 <key>CFBundleName</key><string>Nautilus</string>
 <key>CFBundleIdentifier</key><string>com.kaoskinkae.Nautilus</string>
 <key>CFBundleExecutable</key><string>Nautilus</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>Nautilus</string>
-<key>CFBundleVersion</key><string>1</string>
-<key>CFBundleShortVersionString</key><string>0.1</string>
+<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>0.1.1</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSLocalNetworkUsageDescription</key><string>Compartir tus películas y series con el televisor y el móvil mediante DLNA.</string>
 </dict></plist>
