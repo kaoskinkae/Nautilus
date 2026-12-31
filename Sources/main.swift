@@ -3,7 +3,7 @@ import ServiceManagement
 
 let assets = Bundle.main.bundleURL.pathExtension == "app" ? Bundle.main.resourceURL! : URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent()
 let sections = ["Presentación","Carpetas","Equipos","Opciones","Formatos"]
-let icons = ["house","folder","desktopcomputer","gearshape","play.rectangle"]
+let icons = ["info.circle","folder","desktopcomputer","gearshape","play.rectangle"]
 let videoFormats = ["mp4","mkv","avi","m4v","mov","ts","webm","mpg","mpeg","m2ts"]
 let audioFormats = ["mp3","aac","m4a","wav","flac","ogg"]
 let categories = ["Películas","Series"]
@@ -114,32 +114,60 @@ struct Panel: View {
             }
         }
     }
+    @State private var sidebarVisible = true
+    private var sidebar: some View {
+        VStack(spacing:2.4) {
+            ForEach(sections.indices, id: \.self) { i in
+                Button { tab = i } label: {
+                    HStack(spacing:8) {
+                        Image(systemName:icons[i]).frame(width:16)
+                        Text(sections[i]).fontWeight(tab == i ? .semibold : .regular)
+                        Spacer()
+                    }
+                    .font(.system(size:13))
+                    .padding(.horizontal,7).frame(height:26)
+                    .background(Color.accentColor.opacity(tab == i ? 0.19 : 0),in:RoundedRectangle(cornerRadius:6))
+                    .overlay(alignment:.leading) {
+                        if tab == i { Capsule().fill(Color.accentColor).frame(width:3,height:18) }
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityAddTraits(tab == i ? .isSelected : [])
+            }
+            Spacer()
+        }.padding(.horizontal,9).padding(.top,60).frame(width:185)
+         .background(.ultraThinMaterial)
+    }
     var body: some View {
-        VStack(spacing:16) {
-            Picker("",selection:$tab) {
-                ForEach(0..<5) { i in Label(sections[i],systemImage:icons[i]).tag(i) }
-            }.pickerStyle(.segmented).labelsHidden()
+        HStack(spacing:0) {
+            if sidebarVisible { sidebar }
+            content.padding(.horizontal,24).padding(.top,60).padding(.bottom,24)
+        }
+        .background(.regularMaterial)
+        .overlay(alignment:.topLeading) {
+            HStack(spacing:12) {
+                Button { sidebarVisible.toggle() } label: {
+                    Image(systemName:"sidebar.leading").font(.system(size:16))
+                        .frame(width:40,height:36).background(.thinMaterial,in:Capsule())
+                }.buttonStyle(.plain).help("Mostrar u ocultar la barra lateral")
+                Text("Nautilus").font(.headline).foregroundStyle(.secondary)
+            }.padding(.leading,96).padding(.top,8)
+        }
+        .ignoresSafeArea().frame(width:680,height:472 - 32) // macOS adds a 32-point title bar
+        .onAppear { library.scan() }
+        .onDisappear { library.stop() }
+        .onReceive(NotificationCenter.default.publisher(for:NSApplication.willTerminateNotification)) { _ in library.stop() }
+    }
+    private var content: some View {
             Group {
                 switch tab {
                 case 0:
-                    VStack(spacing:9) {
-                        if let logo = NSImage(contentsOf:assets.appendingPathComponent("Nautilus.jpg")) {
-                            Image(nsImage:logo).resizable().frame(width:210,height:210).clipShape(RoundedRectangle(cornerRadius:36))
-                        }
-                        Text("Nautilus").font(.largeTitle.bold())
-                        Text(library.scanning ? "Buscando archivos multimedia…" : library.status).foregroundStyle(.secondary)
-                        Button(library.process == nil ? "Iniciar servidor" : "Detener servidor") {
-                            if library.process == nil { library.start(name) } else { library.stop() }
-                        }.buttonStyle(.borderedProminent).disabled(library.scanning || name.isEmpty || library.files.isEmpty)
-                        Text(library.files.isEmpty ? "Añade una carpeta con archivos multimedia en Carpetas." : "DLNA · Los dispositivos de tu red local podrán reproducir los archivos multimedia.").font(.caption)
-                    }
+                    Introduction(library:library, name:name)
                 case 1:
                     VStack {
                         List(library.roots.keys.sorted(),id:\.self) { path in
                             HStack {
                                 VStack(alignment:.leading) {
                                     Text(library.roots[path] ?? "").bold()
-                                    Text(path).font(.caption)
+                                    Text(path).font(.caption).lineLimit(1).truncationMode(.middle).help(path)
                                     if !FileManager.default.fileExists(atPath:path) { Text("Disco no disponible").foregroundColor(.orange) }
                                 }
                                 Spacer()
@@ -202,15 +230,11 @@ struct Panel: View {
                     }.padding()
                 }
             }.frame(maxWidth:.infinity,maxHeight:.infinity)
-        }.padding(20).frame(width:600,height:440).tint(.teal)
-        .onAppear { library.scan() }
-        .onDisappear { library.stop() }
-        .onReceive(NotificationCenter.default.publisher(for:NSApplication.willTerminateNotification)) { _ in library.stop() }
     }
 }
 struct NautilusApp: App {
     var body: some Scene {
-        Window("Nautilus",id:"main") { Panel() }.windowResizability(.contentSize)
+        Window("Nautilus",id:"main") { Panel() }.windowStyle(.hiddenTitleBar).windowResizability(.contentSize)
     }
 }
 NautilusApp.main()
