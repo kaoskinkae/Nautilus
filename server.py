@@ -19,6 +19,11 @@ MIME.update(mp3='audio/mpeg', aac='audio/aac', m4a='audio/mp4',
 PROTOCOLS = ','.join('http-get:*:'+m+':*' for m in sorted(set(MIME.values())))
 
 
+catalog_lock = threading.Lock()
+update_id = 1
+identifiers = {}
+
+
 def catalog(config):
     nodes = {'0': ('-1', 'Nautilus', None)}
     children = {'0': []}
@@ -27,7 +32,7 @@ def catalog(config):
     def add(parent, title, path=None):
         if not path and (parent, title) in folders:
             return folders[parent, title]
-        key = str(len(nodes))
+        key = identifiers.setdefault((parent, title, path), str(len(identifiers)+1))
         nodes[key] = parent, title, path
         children[parent].append(key)
         if not path:
@@ -48,6 +53,20 @@ def catalog(config):
                 parent = add(parent, part)
             add(parent, file.stem, file)
     return nodes, children
+
+
+def refresh(config):
+    global nodes, children, update_id
+    new_nodes, new_children = catalog(config)
+    with catalog_lock:
+        if nodes != new_nodes or children != new_children:
+            nodes, children = new_nodes, new_children
+            update_id = (update_id + 1) % (2**32)
+
+
+def watch_library():
+    for line in sys.stdin:
+        refresh(json.loads(line))
 
 
 def metadata(key):
@@ -74,13 +93,13 @@ def browse(args):
     xml = ('<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" '
            'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/">'
            + ''.join(map(metadata, selected)) + '</DIDL-Lite>')
-    return dict(Result=xml, NumberReturned=len(selected), TotalMatches=len(ids), UpdateID=1)
+    return dict(Result=xml, NumberReturned=len(selected), TotalMatches=len(ids), UpdateID=update_id)
 
 
 ACTIONS = {
     CD: {'Browse': ('ObjectID BrowseFlag Filter StartingIndex RequestedCount SortCriteria',
                     'Result NumberReturned TotalMatches UpdateID', browse),
-         'GetSystemUpdateID': ('', 'Id', lambda _: dict(Id=1)),
+         'GetSystemUpdateID': ('', 'Id', lambda _: dict(Id=update_id)),
          'GetSearchCapabilities': ('', 'SearchCaps', lambda _: dict(SearchCaps='')),
          'GetSortCapabilities': ('', 'SortCaps', lambda _: dict(SortCaps=''))},
     CM: {'GetProtocolInfo': ('', 'Source Sink', lambda _: dict(Source=PROTOCOLS, Sink='')),
@@ -145,7 +164,8 @@ class Handler(BaseHTTPRequestHandler):
             service, method = action.tag[1:].split('}')
             if self.path != '/' + service.split(':')[-2]:
                 raise ValueError()
-            values = ACTIONS[service][method][2]({x.tag.split('}')[-1]: x.text or '' for x in action})
+            with catalog_lock:
+                values = ACTIONS[service][method][2]({x.tag.split('}')[-1]: x.text or '' for x in action})
             fields = ''.join(f'<{k}>{escape(str(v))}</{k}>' for k, v in values.items())
             self.activity('visit')
             self.xml('<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">'
@@ -248,7 +268,7 @@ def discover(ip):
 
 if __name__ == '__main__':
     import subprocess
-    config = json.load(sys.stdin)
+    config = json.loads(sys.stdin.readline())
     nodes, children = catalog(config)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
         probe.connect(GROUP)
@@ -264,4 +284,5 @@ if __name__ == '__main__':
     docs = {'/device.xml': description(config['name'])}
     docs.update({'/'+s.split(':')[-2]+'.xml': scpd(s) for s in ACTIONS})
     threading.Thread(target=http.serve_forever, daemon=True).start()
+    threading.Thread(target=watch_library, daemon=True).start()
     discover(ip)

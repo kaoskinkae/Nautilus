@@ -29,10 +29,43 @@ class Library: ObservableObject {
         if parts[0] == "end" { device.transfers = max(0,device.transfers-1) }
         devices[parts[1]] = device
     }
+    private var timer: Timer?
+    private var channel: FileHandle?
+    private let writer = DispatchQueue(label:"Nautilus.catalog")
+    @Published var nextScan: Date?
+    @Published var minutes = UserDefaults.standard.object(forKey:"minutes") as? Int ?? 5 {
+        didSet {
+            UserDefaults.standard.set(minutes,forKey:"minutes")
+            schedule()
+        }
+    }
+    private func schedule() {
+        timer?.invalidate()
+        nextScan = nil
+        guard !roots.isEmpty, !scanning else { return }
+        let date = Date().addingTimeInterval(Double(minutes)*60)
+        nextScan = date
+        let task = Timer(fire:date,interval:0,repeats:false) { [weak self] _ in self?.scan() }
+        timer = task
+        RunLoop.main.add(task,forMode:.common)
+    }
+    private func send(_ data:Data, to handle:FileHandle) {
+        writer.async {
+            do { try handle.write(contentsOf:data + Data([10])) }
+            catch {
+                DispatchQueue.main.async {
+                    guard self.channel === handle else { return }
+                    self.stop()
+                    self.status = "No se pudo actualizar la biblioteca."
+                }
+            }
+        }
+    }
     var revision = 0
 
     func scan() {
-        stop()
+        timer?.invalidate()
+        nextScan = nil
         revision += 1
         let version = revision, folders = roots
         UserDefaults.standard.set(folders,forKey:"folders")
@@ -49,12 +82,20 @@ class Library: ObservableObject {
             }
             let sorted = result.mapValues { Set($0).sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
             DispatchQueue.main.async {
-                if self.revision == version { self.files = sorted; self.scanning = false }
+                guard self.revision == version else { return }
+                self.files = sorted
+                self.scanning = false
+                self.schedule()
+                if let handle = self.channel,
+                   let data = try? JSONSerialization.data(withJSONObject:["files":sorted,"roots":folders]) {
+                    self.send(data,to:handle)
+                }
             }
         }
     }
     func stop() {
         if let p = process, p.isRunning { p.terminate() }
+        channel = nil
         devices.removeAll()
         process = nil
         status = "Servidor detenido"
@@ -68,7 +109,7 @@ class Library: ObservableObject {
         p.standardOutput = output
         p.terminationHandler = { child in
             DispatchQueue.main.async {
-                if self.process === child { self.devices.removeAll(); self.process = nil; self.status = "No se pudo mantener el servidor. Comprueba Python 3 y la red local." }
+                if self.process === child { self.channel = nil; self.devices.removeAll(); self.process = nil; self.status = "No se pudo mantener el servidor. Comprueba Python 3 y la red local." }
             }
         }
         do {
@@ -76,9 +117,9 @@ class Library: ObservableObject {
             try p.run()
             process = p
             status = "Iniciando…"
+            channel = input.fileHandleForWriting
+            send(data,to:input.fileHandleForWriting)
             DispatchQueue.global().async {
-                try? input.fileHandleForWriting.write(contentsOf:data)
-                try? input.fileHandleForWriting.close()
                 var buffer = Data()
                 while true {
                     let chunk = output.fileHandleForReading.availableData
@@ -159,32 +200,7 @@ struct Panel: View {
                 case 0:
                     Introduction()
                 case 1:
-                    VStack {
-                        List(library.roots.keys.sorted(),id:\.self) { path in
-                            HStack {
-                                VStack(alignment:.leading) {
-                                    Text(library.roots[path] ?? "").bold()
-                                    Text(path).font(.caption).lineLimit(1).truncationMode(.middle).help(path)
-                                    if !FileManager.default.fileExists(atPath:path) { Text("Disco no disponible").foregroundColor(.orange) }
-                                }
-                                Spacer()
-                                Button("Quitar") { library.roots[path] = nil; library.scan() }
-                            }
-                        }
-                        HStack {
-                            ForEach(0...1,id:\.self) { i in
-                                Button("+ " + categories[i]) {
-                                    let panel = NSOpenPanel()
-                                    panel.canChooseDirectories = true
-                                    panel.canChooseFiles = false
-                                    if panel.runModal() == .OK, let url = panel.url { library.roots[url.path] = categories[i]; library.scan() }
-                                }
-                            }
-                            Spacer()
-                            Button("Actualizar") { library.scan() }
-                        }
-                        Text("Actualizar o cambiar las carpetas detiene el servidor. Quitar conserva los archivos.").font(.caption)
-                    }
+                    Folders(library:library)
                 case 2:
                     VStack(alignment:.leading,spacing:12) {
                         Text("Equipos conectados").font(.title2.bold())
@@ -301,6 +317,7 @@ final class NautilusDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate 
     func applicationWillTerminate(_ notification:Notification) { library.stop() }
 }
 
+signal(SIGPIPE, SIG_IGN)
 let app = NSApplication.shared
 let delegate = NautilusDelegate()
 app.delegate = delegate

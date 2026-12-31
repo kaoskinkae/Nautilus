@@ -33,6 +33,15 @@ class MediaTest(unittest.TestCase):
                         c.request('POST', '/ContentDirectory', body)
                         result = s.ET.fromstring(c.getresponse().read()).find('.//Result')
                         self.assertEqual(s.ET.fromstring(result.text).find('.//{*}title').text, title)
+                    earlier = video.with_name('A.mp4')
+                    earlier.write_bytes(b'other')
+                    revision = s.update_id
+                    config = {'roots': {str(root): 'Series'}, 'files': {'Series': [str(earlier), str(video)]}}
+                    s.refresh(config)
+                    self.assertEqual(s.update_id, revision+1)
+                    self.assertEqual(s.children['4'], ['6','5'])
+                    s.refresh(config)
+                    self.assertEqual(s.update_id, revision+1)
                     c.request('GET', '/video/5', headers={'Range': 'bytes=2-5'})
                     response = c.getresponse()
                     self.assertEqual((response.status, response.read()), (206, b'2345'))
