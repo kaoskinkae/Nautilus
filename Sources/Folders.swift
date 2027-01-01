@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct Folders: View {
+    @State private var showReview = false
     @ObservedObject var library: Library
     @AppStorage("introLanguage") var language = Locale.preferredLanguages.first.map { String($0.prefix(2)) } ?? "es"
     private var labels: [String] {
@@ -28,7 +29,12 @@ struct Folders: View {
     var body: some View {
         let t = labels
         VStack(alignment:.leading,spacing:10) {
-            Text(t[0]).font(.title3.bold())
+            HStack {
+                Text(t[0]).font(.title3.bold())
+                Spacer()
+                if library.checking { ProgressView().controlSize(.small) }
+                Button("Vídeos · \(library.checks.values.filter{$0.warning}.count) avisos"){ showReview = true }
+            }.sheet(isPresented:$showReview){ReviewSheet(library:library)}
             Text(t[1]).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             let paths = library.roots.keys.sorted()
             ScrollView {

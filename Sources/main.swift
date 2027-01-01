@@ -23,6 +23,15 @@ class Library: ObservableObject {
     @Published var conversionStatus = ""
     @Published var diagnostic = ""
     @Published var movieCount = 0
+    @Published var hiddenVideos = Set(UserDefaults.standard.stringArray(forKey:"hiddenVideos") ?? [])
+    @Published var checks = (try? JSONDecoder().decode([String:VideoCheck].self,from:UserDefaults.standard.data(forKey:"videoChecks") ?? Data())) ?? [:]
+    @Published var checking = false
+    var reviewAgain = false
+    func refreshCatalog() {
+        movieCount = videos.filter{!hiddenVideos.contains($0)}.count
+        if let handle = channel,let data = try? JSONSerialization.data(withJSONObject:["playback":playbackMode,"files":visibleFiles,"roots":roots]) {send(data,to:handle)}
+    }
+
     private var awake: NSObjectProtocol?
     private var releaseSleep: DispatchWorkItem?
     private func sleepPolicy() {
@@ -117,7 +126,6 @@ class Library: ObservableObject {
                 }
             }
             let sorted = result.mapValues { Set($0).sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
-            let count = sorted.values.flatMap { $0 }.filter { videoFormats.contains(URL(fileURLWithPath:$0).pathExtension.lowercased()) }.count
             DispatchQueue.main.async {
                 guard self.revision == version else { return }
                 self.additions = categories.map { category in
@@ -126,8 +134,10 @@ class Library: ObservableObject {
                     }.count
                 }
                 self.lastScan = folders.isEmpty ? nil : Date()
-                self.movieCount = count
+
                 self.files = sorted
+                self.refreshCatalog()
+                self.review()
                 self.scanning = false
                 self.schedule()
                 if self.startAfterScan {
@@ -135,10 +145,7 @@ class Library: ObservableObject {
                     self.start(UserDefaults.standard.string(forKey:"serverName") ?? "Nautilus")
                     return
                 }
-                if let handle = self.channel,
-                   let data = try? JSONSerialization.data(withJSONObject:["playback":self.playbackMode,"files":sorted,"roots":folders]) {
-                    self.send(data,to:handle)
-                }
+
             }
         }
     }
@@ -182,7 +189,7 @@ class Library: ObservableObject {
             }
         }
         do {
-            let data = try JSONSerialization.data(withJSONObject:["name":name,"playback":self.playbackMode,"files":files,"roots":roots])
+            let data = try JSONSerialization.data(withJSONObject:["name":name,"playback":self.playbackMode,"files":visibleFiles,"roots":roots])
             try p.run()
             process = p
             status = "Iniciando…"

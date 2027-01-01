@@ -27,6 +27,10 @@ browse 0 |grep -q Películas
 browse 1 |grep -q TV
 browse 2 |grep -q 'A &amp;amp; B'
 get video/3 |cmp - "$file"
+browse 2 |grep -q "video/3.mp4"
+curl -fsS -H "Range: Bytes= 0-127" "$base/video/3.mp4?dlna=1" >"$tmp/start"
+head -c128 "$file" |cmp - "$tmp/start"
+test "$(curl -s -o /dev/null -w "%{http_code}" "$base/video/3.avi")" = 404
 get subtitles/3.srt |grep -q hello
 curl -fsS -r 120-450 "$base/video/3" >"$tmp/r"
 dd if="$file" bs=1 skip=120 count=331 2>/dev/null |cmp - "$tmp/r"

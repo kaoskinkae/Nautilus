@@ -170,7 +170,9 @@ func handle(_ fd: Int32, _ host: String) {
   let req = lines[0].split(separator: " ")
   guard req.count == 3 else { return }
   let verb = req[0]
-  let path = String(req[1])
+  let target = String(req[1])
+  let relative = target.hasPrefix(base + "/") ? String(target.dropFirst(base.count)) : target
+  let path = String(relative.prefix { $0 != "?" })
   let h = headers(lines)
   let agent = String((h["user-agent"] ?? "DLNA").filter { !$0.isNewline && $0 != "\t" }.prefix(72))
   func event(_ kind: String, _ value: String? = nil) {
@@ -233,7 +235,8 @@ func handle(_ fd: Int32, _ host: String) {
   {
     return live(fd, file, verb == "HEAD", event)
   }
-  let video = path == "/video/" + id
+  let suffix = ((node.file ?? "") as NSString).pathExtension.lowercased()
+  let video = path == "/video/" + id || path == "/video/" + id + "." + suffix
 
   let ext = (path as NSString).pathExtension
   guard
@@ -253,13 +256,13 @@ func handle(_ fd: Int32, _ host: String) {
   var last = size - 1
   var extra = "Accept-Ranges: bytes\r\ntransferMode.dlna.org: Streaming\r\n"
   if let r = h["range"] {
-    guard let pair = bounds(r, size) else {
+    guard let pair = bounds(r.lowercased().replacingOccurrences(of: " ", with: ""), size) else {
       return fail("416 Range Not Satisfiable", "Content-Range: bytes */\(size)\r\n")
     }
     (start, last) = pair
     extra += "Content-Range: bytes \(start)-\(last)/\(size)\r\n"
   }
-  if h["getcontentfeatures.dlna.org"] == "1" {
+  if video || h["getcontentfeatures.dlna.org"] == "1" {
     extra +=
       "contentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n"
   }

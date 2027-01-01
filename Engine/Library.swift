@@ -85,9 +85,10 @@ struct Node: Equatable {
       tag = "item"
       attr = ""
       type = format.hasPrefix("audio") ? "item.audioItem.musicTrack" : "item.videoItem"
+      let suffix = (file as NSString).pathExtension.lowercased()
       let flags = "DLNA.ORG_FLAGS=01700000000000000000000000000000"
       res =
-        "<res protocolInfo=\"http-get:*:\(format):DLNA.ORG_OP=01;DLNA.ORG_CI=0;\(flags)\" size=\"\(size)\">\(base)/video/\(id)</res>"
+        "<res protocolInfo=\"http-get:*:\(format):DLNA.ORG_OP=01;DLNA.ORG_CI=0;\(flags)\" size=\"\(size)\">\(base)/video/\(id).\(suffix)</res>"
       if compatibleStream(file, mode) {
         let live =
           "<res protocolInfo=\"http-get:*:video/mp2t:DLNA.ORG_OP=00;DLNA.ORG_CI=1;\(flags)\">\(base)/live/\(id).ts</res>"
