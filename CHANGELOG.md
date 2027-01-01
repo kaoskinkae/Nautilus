@@ -1,3 +1,9 @@
+# Nautilus 0.3.0 — Intel
+
+- Replaced the Python server with a native Swift DLNA engine. The app no longer includes or requires Python.
+- Retained buffered video streaming, seeking, external subtitles, device discovery and FFmpeg for manual MP4 conversion.
+- Verified local streaming, byte ranges, library refresh and isolated HTTP/SSDP diagnostics. Playback on LG TVs and 8player still needs confirmation.
+
 # Nautilus 0.2.0 — Intel
 
 - Run the DLNA server without installing Python separately.

@@ -2,15 +2,15 @@
 
 [🇬🇧 English](README.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇩🇪 Deutsch](README.de.md) · **🇮🇹 Italiano** · [🇵🇹 Português](README.pt.md) · [🇷🇺 Русский](README.ru.md) · [🇨🇳 简体中文](README.zh-Hans.md)
 
-# Nautilus 0.2.0
+# Nautilus 0.3.0
 
 Trasmetti film e serie dal Mac alla TV o al telefono tramite DLNA.
 
 **Versione stabile** · Mac Intel · macOS 13+
 
-[![Nautilus 0.2.0 · Mac Intel · Versione stabile](Screenshots/Download-it.svg)](https://github.com/kaoskinkae/Nautilus/releases/download/v0.2.0/Nautilus-0.2.0-Intel.zip)
+[![Nautilus 0.3.0 · Mac Intel · Versione stabile](Screenshots/Download-it.svg)](https://github.com/kaoskinkae/Nautilus/releases/download/v0.3.0/Nautilus-0.3.0-Swift-Intel.zip)
 
-[Xcode](https://github.com/kaoskinkae/Nautilus/archive/refs/tags/v0.2.0.zip) · [Novità](CHANGELOG.md) · [Segnala un problema](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
+[Xcode](https://github.com/kaoskinkae/Nautilus/archive/refs/tags/v0.3.0.zip) · [Novità](CHANGELOG.md) · [Segnala un problema](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
 
 **Codice sorgente** · macOS 13+ · Swift 5.9+ · FFmpeg
 
