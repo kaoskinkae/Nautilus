@@ -1,3 +1,11 @@
+# Nautilus 0.3.1 — Intel
+
+- Adapt read-ahead between 4 and 32 MiB per buffered stream.
+- Offer live H.264/AAC conversion for AVI and WebM, with direct and forced modes. Try VideoToolbox first and fall back to software encoding at startup.
+- Enlarge the Dock icon and remove the double border.
+
+Live conversion does not support seeking. Use direct playback or create an MP4 copy to seek. Playback on LG and 8player still needs confirmation.
+
 # Nautilus 0.3.0 — Intel
 
 - Replaced the Python server with a native Swift DLNA engine. The app no longer includes or requires Python.
