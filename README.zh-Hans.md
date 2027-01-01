@@ -12,8 +12,8 @@
 
 [Xcode](https://github.com/kaoskinkae/Nautilus/archive/refs/tags/v0.2.0.zip) · [更新日志](CHANGELOG.md) · [报告问题](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
 
-**源代码** · macOS 13+ · Swift 5.9+ · Python 3.9+
+**源代码** · macOS 13+ · Swift 5.9+ · FFmpeg
 
-`bash build.sh` · `python3 test_server.py`
+`FFMPEG_PATH=/path/to/standalone/ffmpeg bash build.sh` · `bash test-engine.sh`
 
 仅在可信网络中共享文件夹。直接播放取决于设备支持的格式。

@@ -12,12 +12,12 @@ Stream movies and TV shows from your Mac to your TV or phone over DLNA.
 
 [Xcode](https://github.com/kaoskinkae/Nautilus/archive/refs/tags/v0.2.0.zip) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
 
-**Source code** · macOS 13+ · Swift 5.9+ · Python 3.9+
+**Source code** · macOS 13+ · Swift 5.9+ · FFmpeg
 
-`bash build.sh` · `python3 test_server.py`
+`FFMPEG_PATH=/path/to/standalone/ffmpeg bash build.sh` · `bash test-engine.sh`
 
 Share folders only on trusted networks. Direct playback depends on your device.
 
-Build with Swift 5.9+ on macOS 13+ using `bash build.sh`. The app bundles Python and FFmpeg. Install Python to build from source. Run `python3 test_server.py` for the local integration test.
+Build with Swift 5.9+ on macOS 13+ using `bash build.sh`. The Swift DLNA engine runs natively. FFmpeg is bundled for MP4 conversion. Run `bash test-engine.sh` for the local integration test.
 
 Direct playback only. Files are shared without passwords on the local subnet, including supported audio files in selected folders. Start the server in Opciones → Servidor. Closing the window keeps the server running. Devices appear through discovery or recent requests. Network discovery tested with 8player and LG webOS. Codec support depends on the client.

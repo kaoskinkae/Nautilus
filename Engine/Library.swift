@@ -1,0 +1,184 @@
+import Foundation
+
+let mime = [
+  "mp4": "video/mp4", "m4v": "video/mp4", "mov": "video/quicktime", "avi": "video/x-msvideo",
+  "mkv": "video/x-matroska", "webm": "video/webm", "mpg": "video/mpeg", "mpeg": "video/mpeg",
+  "ts": "video/mp2t", "m2ts": "video/mp2t", "mp3": "audio/mpeg", "aac": "audio/aac",
+  "m4a": "audio/mp4",
+  "wav": "audio/wav", "flac": "audio/flac", "ogg": "audio/ogg",
+]
+let subtitles = [
+  "srt": "application/x-subrip", "vtt": "text/vtt", "ass": "text/x-ssa", "ssa": "text/x-ssa",
+]
+let cd = "ContentDirectory"
+let cm = "ConnectionManager"
+let actions = [
+  cd: [
+    "Browse": (
+      "ObjectID BrowseFlag Filter StartingIndex RequestedCount SortCriteria",
+      "Result NumberReturned TotalMatches UpdateID"
+    ),
+    "GetSystemUpdateID": ("", "Id"), "GetSearchCapabilities": ("", "SearchCaps"),
+    "GetSortCapabilities": ("", "SortCaps"),
+  ],
+  cm: ["GetProtocolInfo": ("", "Source Sink"), "GetCurrentConnectionIDs": ("", "ConnectionIDs")],
+]
+func service(_ key: String) -> String { "urn:schemas-upnp-org:service:\(key):1" }
+func esc(_ text: String) -> String {
+  text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+    .replacingOccurrences(of: ">", with: "&gt;")
+}
+func scpd(_ key: String) -> String {
+  var states = [String: String]()
+  var list = ""
+  for (name, args) in actions[key] ?? [:] {
+    var params = ""
+    for (direction, names) in [("in", args.0), ("out", args.1)] {
+      for n in names.split(separator: " ").map(String.init) {
+        states[n] =
+          ["StartingIndex", "RequestedCount", "NumberReturned", "TotalMatches", "UpdateID", "Id"]
+            .contains(n) ? "ui4" : "string"
+        params +=
+          "<argument><name>\(n)</name><direction>\(direction)</direction><relatedStateVariable>\(n)</relatedStateVariable></argument>"
+      }
+    }
+    list += "<action><name>\(name)</name><argumentList>\(params)</argumentList></action>"
+  }
+  let table = states.map {
+    "<stateVariable sendEvents=\"no\"><name>\($0.key)</name><dataType>\($0.value)</dataType></stateVariable>"
+  }.joined()
+  return
+    "<scpd xmlns=\"urn:schemas-upnp-org:service-1-0\"><specVersion><major>1</major><minor>0</minor></specVersion><actionList>\(list)</actionList><serviceStateTable>\(table)</serviceStateTable></scpd>"
+}
+struct Config: Decodable {
+  let name: String?
+  let roots: [String: String]
+  let files: [String: [String]]
+}
+func safe(_ path: String) -> Bool {
+  let url = URL(fileURLWithPath: path)
+  guard let resolved = realpath(path, nil) else { return false }
+  defer { free(resolved) }
+  return String(cString: resolved) == path
+    && (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+}
+struct Node: Equatable {
+  let parent: String, title: String
+  var file: String? = nil
+  var children: [String] = []
+  func caption(_ ext: String) -> String? {
+    guard let file, subtitles[ext] != nil,
+      mime[(file as NSString).pathExtension.lowercased()]?.hasPrefix("video") == true
+    else { return nil }
+    let p = (file as NSString).deletingPathExtension + "." + ext
+    return safe(p) ? p : nil
+  }
+  func xml(_ id: String) -> String {
+    var tag = "container"
+    var type = "container.storageFolder"
+    var res = ""
+    var attr = " childCount=\"\(children.count)\""
+    if let file, let format = mime[(file as NSString).pathExtension.lowercased()], safe(file),
+      let size = try? FileManager.default.attributesOfItem(atPath: file)[.size] as? NSNumber
+    {
+      tag = "item"
+      attr = ""
+      type = format.hasPrefix("audio") ? "item.audioItem.musicTrack" : "item.videoItem"
+      res =
+        "<res protocolInfo=\"http-get:*:\(format):*\" size=\"\(size)\">\(base)/video/\(id)</res>"
+      for (ext, m) in subtitles where caption(ext) != nil {
+        let url = "\(base)/subtitles/\(id).\(ext)"
+        res +=
+          "<res protocolInfo=\"http-get:*:\(m):*\">\(url)</res><sec:CaptionInfoEx sec:type=\"\(ext)\">\(url)</sec:CaptionInfoEx>"
+      }
+    } else if file != nil {
+      return ""
+    }
+    return
+      "<\(tag) id=\"\(id)\" parentID=\"\(parent)\" restricted=\"1\"\(attr)><dc:title>\(esc(title))</dc:title><upnp:class>object.\(type)</upnp:class>\(res)</\(tag)>"
+  }
+}
+struct Catalog {
+  var nodes = [String: Node]()
+  var ids = [String: String]()
+  var revision: UInt32 = 0
+  mutating func update(_ config: Config) {
+    var next = [
+      "0": Node(parent: "-1", title: "Nautilus", children: ["1"]),
+      "1": Node(parent: "0", title: "Películas"),
+    ]
+    for kind in ["Películas", "Series"] {
+      let roots = config.roots.filter { $0.value == kind }.keys.sorted { $0.count > $1.count }
+      for p in config.files[kind] ?? [] {
+        guard let root = roots.first(where: { p.hasPrefix($0 == "/" ? "/" : $0 + "/") }), safe(p),
+          mime[(p as NSString).pathExtension.lowercased()] != nil
+        else { continue }
+        var parent = "1"
+        let parts = p.dropFirst(root.count).split(separator: "/")
+        for (i, s) in parts.enumerated() {
+          let leaf = i == parts.count - 1
+          let key = leaf ? p : parent + "/" + s
+          let id = ids[key] ?? String(ids.count + 2)
+          ids[key] = id
+          if next[id] == nil {
+            next[id] = Node(
+              parent: parent,
+              title: leaf ? (String(s) as NSString).deletingPathExtension : String(s),
+              file: leaf ? p : nil)
+            next[parent]?.children.append(id)
+          }
+          parent = id
+        }
+      }
+    }
+    if nodes != next {
+      revision &+= 1
+      nodes = next
+    }
+  }
+  func soap(_ key: String, _ data: Data) -> String? {
+    guard let doc = parseXML(data),
+      let method = doc.elements(forLocalName: "Body", uri: doc.uri).first?.children?.compactMap({
+        $0 as? XMLElement
+      }).first,
+      let name = method.localName, method.uri == service(key), actions[key]?[name] != nil
+    else { return nil }
+    func arg(_ k: String) -> String? { method.elements(forName: k).first?.stringValue }
+    var values: [(String, String)]
+    switch name {
+    case "Browse":
+      let id = arg("ObjectID") ?? "0"
+      guard let node = nodes[id], let offset = Int(arg("StartingIndex") ?? "0"),
+        let count = Int(arg("RequestedCount") ?? "0"), offset >= 0, count >= 0
+      else { return nil }
+      let ids = arg("BrowseFlag") == "BrowseMetadata" ? [id] : node.children
+      let page = ids.dropFirst(min(offset, ids.count)).prefix(
+        count == 0 ? ids.count : min(count, ids.count))
+      let items = page.compactMap { nodes[$0]?.xml($0) }.joined()
+      let xml =
+        "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:sec=\"http://www.sec.co.kr/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">\(items)</DIDL-Lite>"
+      values = [
+        ("Result", xml), ("NumberReturned", String(page.count)),
+        ("TotalMatches", String(ids.count)), ("UpdateID", String(revision)),
+      ]
+    case "GetSystemUpdateID": values = [("Id", String(revision))]
+    case "GetProtocolInfo":
+      values = [
+        (
+          "Source",
+          Set(mime.values).sorted().map { "http-get:*:" + $0 + ":*" }.joined(separator: ",")
+        ), ("Sink", ""),
+      ]
+    case "GetCurrentConnectionIDs": values = [("ConnectionIDs", "0")]
+    default: values = [(name.contains("Sort") ? "SortCaps" : "SearchCaps", "")]
+    }
+    let body = values.map { "<\($0.0)>\(esc($0.1))</\($0.0)>" }.joined()
+    return
+      "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:\(name)Response xmlns:u=\"\(service(key))\">\(body)</u:\(name)Response></s:Body></s:Envelope>"
+  }
+}
+func parseXML(_ data: Data) -> XMLElement? {
+  guard !data.contains(0), let text = String(data: data, encoding: .utf8), !text.contains("<!")
+  else { return nil }
+  return try? XMLDocument(xmlString: text, options: .nodeLoadExternalEntitiesNever).rootElement()
+}

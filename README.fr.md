@@ -12,8 +12,8 @@ Diffusez films et séries depuis votre Mac vers votre téléviseur ou téléphon
 
 [Xcode](https://github.com/kaoskinkae/Nautilus/archive/refs/tags/v0.2.0.zip) · [Historique](CHANGELOG.md) · [Signaler un bug](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
 
-**Code source** · macOS 13+ · Swift 5.9+ · Python 3.9+
+**Code source** · macOS 13+ · Swift 5.9+ · FFmpeg
 
-`bash build.sh` · `python3 test_server.py`
+`FFMPEG_PATH=/path/to/standalone/ffmpeg bash build.sh` · `bash test-engine.sh`
 
 Partagez vos dossiers uniquement sur un réseau de confiance. La lecture directe dépend de votre appareil.

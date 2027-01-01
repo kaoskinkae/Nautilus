@@ -12,8 +12,8 @@ Streame Filme und Serien per DLNA vom Mac auf Fernseher oder Smartphone.
 
 [Xcode](https://github.com/kaoskinkae/Nautilus/archive/refs/tags/v0.2.0.zip) · [Änderungen](CHANGELOG.md) · [Fehler melden](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
 
-**Quellcode** · macOS 13+ · Swift 5.9+ · Python 3.9+
+**Quellcode** · macOS 13+ · Swift 5.9+ · FFmpeg
 
-`bash build.sh` · `python3 test_server.py`
+`FFMPEG_PATH=/path/to/standalone/ffmpeg bash build.sh` · `bash test-engine.sh`
 
 Gib Ordner nur in vertrauenswürdigen Netzwerken frei. Die direkte Wiedergabe hängt vom Gerät ab.

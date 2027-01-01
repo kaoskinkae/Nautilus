@@ -1,14 +1,18 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")"
-if [ ! -x .build/runtime/NautilusEngine/NautilusEngine ] || [ server.py -nt .build/runtime/NautilusEngine/NautilusEngine ] || [ streaming.py -nt .build/runtime/NautilusEngine/NautilusEngine ]; then
- bash package-engine.sh
-fi
 swift build -c release
-app="${APP_PATH:-Nautilus.app}/Contents"
+dest="${APP_PATH:-Nautilus.app}"
+[[ "$dest" == *.app ]] || exit 1
+stage=$(mktemp -d .build/package.XXXXXXXX)
+app="$stage/Nautilus.app/Contents"
 mkdir -p "$app"/{MacOS,Resources} .build/Nautilus.iconset
 cp .build/release/Nautilus "$app/MacOS/"
-ditto .build/runtime "$app/Resources/Runtime"
+ffmpeg="${FFMPEG_PATH:-.build/media/ffmpeg}"
+if [ ! -x "$ffmpeg" ]; then echo "Set FFMPEG_PATH to a standalone FFmpeg executable" >&2; exit 1; fi
+mkdir -p "$app/Resources/Runtime"
+cp .build/release/NautilusEngine "$app/Resources/Runtime/"
+cp "$ffmpeg" "$app/Resources/Runtime/ffmpeg"
 cp Nautilus.jpg Codex.png DLNA.png Intel.png GitHub.png "$app/Resources/"
 sips -c 868 868 -s format png Nautilus.jpg --out .build/mac-icon.png >/dev/null
 for n in 48 120 256 512; do
@@ -24,4 +28,8 @@ done
 iconutil -c icns .build/Nautilus.iconset -o "$app/Resources/Nautilus.icns"
 cp Info.plist "$app/"
 plutil -insert BuildDate -string "$(date +%d/%m/%Y)" "$app/Info.plist"
-codesign --force --sign - "${APP_PATH:-Nautilus.app}"
+codesign --force --sign - "$stage/Nautilus.app"
+codesign --verify --deep --strict "$stage/Nautilus.app"
+mkdir -p "$(dirname "$dest")"
+if [ -e "$dest" ]; then mv "$dest" "$stage/previous.app"; fi
+mv "$stage/Nautilus.app" "$dest" || { if [ -e "$stage/previous.app" ]; then mv "$stage/previous.app" "$dest"; fi; exit 1; }

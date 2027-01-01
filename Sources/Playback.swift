@@ -2,14 +2,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 func configureEngine(_ p: Process, _ arguments:[String] = []) {
-    let binary = assets.appendingPathComponent("Runtime/NautilusEngine/NautilusEngine")
-    if FileManager.default.isExecutableFile(atPath:binary.path) {
-        p.executableURL = binary
-        p.arguments = arguments
-    } else {
-        p.executableURL = URL(fileURLWithPath:"/usr/bin/env")
-        p.arguments = ["python3","-I",assets.appendingPathComponent("server.py").path]+arguments
-    }
+    p.executableURL = assets.appendingPathComponent("Runtime/NautilusEngine")
+    p.arguments = arguments
 }
 
 struct BufferGauge: View {

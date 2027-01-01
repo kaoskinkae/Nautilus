@@ -12,8 +12,8 @@
 
 [Xcode](https://github.com/kaoskinkae/Nautilus/archive/refs/tags/v0.2.0.zip) · [История изменений](CHANGELOG.md) · [Сообщить об ошибке](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
 
-**Исходный код** · macOS 13+ · Swift 5.9+ · Python 3.9+
+**Исходный код** · macOS 13+ · Swift 5.9+ · FFmpeg
 
-`bash build.sh` · `python3 test_server.py`
+`FFMPEG_PATH=/path/to/standalone/ffmpeg bash build.sh` · `bash test-engine.sh`
 
 Открывайте доступ к папкам только в доверенных сетях. Воспроизведение зависит от устройства.

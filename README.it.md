@@ -12,8 +12,8 @@ Trasmetti film e serie dal Mac alla TV o al telefono tramite DLNA.
 
 [Xcode](https://github.com/kaoskinkae/Nautilus/archive/refs/tags/v0.2.0.zip) · [Novità](CHANGELOG.md) · [Segnala un problema](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
 
-**Codice sorgente** · macOS 13+ · Swift 5.9+ · Python 3.9+
+**Codice sorgente** · macOS 13+ · Swift 5.9+ · FFmpeg
 
-`bash build.sh` · `python3 test_server.py`
+`FFMPEG_PATH=/path/to/standalone/ffmpeg bash build.sh` · `bash test-engine.sh`
 
 Condividi cartelle solo su reti fidate. La riproduzione diretta dipende dal dispositivo.

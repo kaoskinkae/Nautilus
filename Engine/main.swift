@@ -1,0 +1,118 @@
+import Foundation
+
+func emit(_ line: String) {
+  print(line)
+  fflush(stdout)
+}
+final class Direct: NSObject, URLSessionTaskDelegate {
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+    completionHandler: @escaping (URLRequest?) -> Void
+  ) { completionHandler(nil) }
+}
+func readXML(_ location: String, host: String) async -> XMLElement? {
+  guard let url = URL(string: location), url.scheme == "http", url.host == host, url.user == nil,
+    url.password == nil
+  else { return nil }
+  let config = URLSessionConfiguration.ephemeral
+  config.timeoutIntervalForResource = 2
+  config.connectionProxyDictionary = [:]
+  let session = URLSession(configuration: config, delegate: Direct(), delegateQueue: nil)
+  defer { session.invalidateAndCancel() }
+  do {
+    let (bytes, response) = try await session.bytes(from: url)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+    var data = Data()
+    for try await b in bytes {
+      if data.count >= 131072 { return nil }
+      data.append(b)
+    }
+    return parseXML(data)
+  } catch { return nil }
+}
+struct Peer: Encodable {
+  let player: Bool, identifier: String, server: String
+  var friendlyName: String?, modelName: String?, manufacturer: String?, modelDescription: String?
+}
+func devices() async {
+  var found = [String: [String: String]]()
+  search([renderer, device], seconds: 2.5) { host, h in
+    guard host != ip, let kind = h["st"],
+      [renderer, device].contains(where: { kind.hasPrefix($0.dropLast()) })
+    else { return }
+    if found[host] == nil || kind.contains("MediaRenderer") { found[host] = h }
+  }
+  var peers = [String: Peer]()
+  await withTaskGroup(of: (String, Peer).self) { tasks in
+    for (host, h) in found.prefix(32) {
+      tasks.addTask {
+        var peer = Peer(
+          player: h["st"]?.contains("MediaRenderer") == true,
+          identifier: String((h["usn"] ?? "").components(separatedBy: "::")[0].prefix(128)),
+          server: String((h["server"] ?? "").prefix(100)))
+        if let root = await readXML(h["location"] ?? "", host: host),
+          let node = root.elements(forName: "device").first
+        {
+          func field(_ key: String) -> String? {
+            node.elements(forName: key).first?.stringValue.map { String($0.prefix(80)) }
+          }
+          peer.friendlyName = field("friendlyName")
+          peer.modelName = field("modelName")
+          peer.manufacturer = field("manufacturer")
+          peer.modelDescription = field("modelDescription")
+        }
+        return (host, peer)
+      }
+    }
+    for await (host, peer) in tasks { peers[host] = peer }
+  }
+  if let data = try? JSONEncoder().encode(peers) { emit(String(decoding: data, as: UTF8.self)) }
+}
+func diagnose() async {
+  var seen = false
+  search([uid], seconds: 1.5) { _, h in if h["location"] == base + "/device.xml" { seen = true } }
+  let ok = await readXML(base + "/device.xml", host: ip) != nil
+  emit("diagnostic\t-\t\(ip) · HTTP \(ok ? "✓":"✗") · SSDP \(seen ? "✓":"sin respuesta local")")
+}
+
+signal(SIGPIPE, SIG_IGN)
+let testing = CommandLine.arguments.contains("--loopback")
+guard let network = testing ? ("127.0.0.1", UInt32(0xffff_ffff)) : localNetwork() else { exit(1) }
+let (ip, mask) = network
+if CommandLine.arguments.contains("--devices") {
+  Task.detached {
+    await devices()
+    exit(0)
+  }
+  dispatchMain()
+}
+func decode(_ line: String) -> Config? {
+  try? JSONDecoder().decode(Config.self, from: Data(line.utf8))
+}
+guard let first = readLine(), let config = decode(first),
+  let listener = listenHTTP(testing ? 0 : 8896) ?? listenHTTP(0)
+else { exit(1) }
+let base = "http://\(ip):\(listener.1)"
+let name = config.name ?? "Nautilus"
+let resources = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+  .deletingLastPathComponent()
+var icons = [String: Data]()
+for n in [48, 120, 256, 512] {
+  let path = "/shell-\(n).png"
+  icons[path] = try? Data(contentsOf: resources.appendingPathComponent(String(path.dropFirst())))
+}
+let state = DispatchQueue(label: "catalog")
+var library = Catalog()
+library.update(config)
+DispatchQueue.global().async { acceptHTTP(listener.0) }
+if testing { emit(base) } else { DispatchQueue.global().async { advertise() } }
+while let line = readLine() {
+  if let config = decode(line) {
+    var next = state.sync { library }
+    next.update(config)
+    state.sync { library = next }
+  } else if line.contains("diagnose") {
+    Task.detached { await diagnose() }
+  }
+}
