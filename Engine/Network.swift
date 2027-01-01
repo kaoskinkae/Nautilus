@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 let group = "239.255.255.250"
-let server = "macOS/13 UPnP/1.0 Nautilus/0.3.1"
+let server = "macOS/13 UPnP/1.0 Nautilus/0.3.2"
 let device = "urn:schemas-upnp-org:device:MediaServer:1"
 let renderer = "urn:schemas-upnp-org:device:MediaRenderer:1"
 let uid: String = {

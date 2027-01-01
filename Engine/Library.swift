@@ -74,7 +74,7 @@ struct Node: Equatable {
     let p = (file as NSString).deletingPathExtension + "." + ext
     return safe(p) ? p : nil
   }
-  func xml(_ id: String, mode: String) -> String {
+  func xml(_ id: String, mode: String, lg: Bool, cover: String?) -> String {
     var tag = "container"
     var type = "container.storageFolder"
     var res = ""
@@ -85,10 +85,14 @@ struct Node: Equatable {
       tag = "item"
       attr = ""
       type = format.hasPrefix("audio") ? "item.audioItem.musicTrack" : "item.videoItem"
+      let flags = "DLNA.ORG_FLAGS=01700000000000000000000000000000"
       res =
-        "<res protocolInfo=\"http-get:*:\(format):*\" size=\"\(size)\">\(base)/video/\(id)</res>"
+        "<res protocolInfo=\"http-get:*:\(format):DLNA.ORG_OP=01;DLNA.ORG_CI=0;\(flags)\" size=\"\(size)\">\(base)/video/\(id)</res>"
       if compatibleStream(file, mode) {
-        res = "<res protocolInfo=\"http-get:*:video/mp2t:*\">\(base)/live/\(id).ts</res>" + res
+        let live =
+          "<res protocolInfo=\"http-get:*:video/mp2t:DLNA.ORG_OP=00;DLNA.ORG_CI=1;\(flags)\">\(base)/live/\(id).ts</res>"
+        // LG players may only try the first resource. Prefer conversion for AVI/WebM on LG.
+        res = (mode == "force" || lg) ? live + res : res + live
       }
       for (ext, m) in subtitles where caption(ext) != nil {
         let url = "\(base)/subtitles/\(id).\(ext)"
@@ -98,11 +102,13 @@ struct Node: Equatable {
     } else if file != nil {
       return ""
     }
+    if let cover { res = "<upnp:albumArtURI>\(base)/cover/\(cover).jpg</upnp:albumArtURI>" + res }
     return
       "<\(tag) id=\"\(id)\" parentID=\"\(parent)\" restricted=\"1\"\(attr)><dc:title>\(esc(title))</dc:title><upnp:class>object.\(type)</upnp:class>\(res)</\(tag)>"
   }
 }
 struct Catalog {
+  var coverIDs = [String: String]()
   var mode = "auto"
   var nodes = [String: Node]()
   var ids = [String: String]()
@@ -140,9 +146,20 @@ struct Catalog {
       mode = config.playback ?? "auto"
       revision &+= 1
       nodes = next
+      coverIDs.removeAll()
+      for id in next.keys.sorted() {
+        guard let file = next[id]?.file,
+          mime[(file as NSString).pathExtension.lowercased()]?.hasPrefix("video/") == true
+        else { continue }
+        var key = id
+        while key != "0" && key != "1" && coverIDs[key] == nil {
+          coverIDs[key] = id
+          key = next[key]?.parent ?? "0"
+        }
+      }
     }
   }
-  func soap(_ key: String, _ data: Data) -> String? {
+  func soap(_ key: String, _ data: Data, lg: Bool) -> String? {
     guard let doc = parseXML(data),
       let method = doc.elements(forLocalName: "Body", uri: doc.uri).first?.children?.compactMap({
         $0 as? XMLElement
@@ -160,7 +177,8 @@ struct Catalog {
       let ids = arg("BrowseFlag") == "BrowseMetadata" ? [id] : node.children
       let page = ids.dropFirst(min(offset, ids.count)).prefix(
         count == 0 ? ids.count : min(count, ids.count))
-      let items = page.compactMap { nodes[$0]?.xml($0, mode: mode) }.joined()
+      let items = page.compactMap { nodes[$0]?.xml($0, mode: mode, lg: lg, cover: coverIDs[$0]) }
+        .joined()
       let xml =
         "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:sec=\"http://www.sec.co.kr/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">\(items)</DIDL-Lite>"
       values = [

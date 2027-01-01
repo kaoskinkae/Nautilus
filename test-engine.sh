@@ -17,8 +17,9 @@ for i in {1..100}; do test -s "$tmp/out" && break; sleep .05; done
 base=$(head -1 "$tmp/out")
 [[ "$base" == http://127.0.0.1:* ]]
 get() { curl --noproxy '*' -fsS --max-time 10 "$base/$1"; }
+AGENT=NautilusTest
 browse() {
- curl --noproxy '*' -fsS --max-time 5 "$base/ContentDirectory" -d "<s:Envelope xmlns:s='http://schemas.xmlsoap.org/soap/envelope/'><s:Body><u:Browse xmlns:u='urn:schemas-upnp-org:service:ContentDirectory:1'><ObjectID>$1</ObjectID></u:Browse></s:Body></s:Envelope>"
+ curl -A "$AGENT" --noproxy '*' -fsS --max-time 5 "$base/ContentDirectory" -d "<s:Envelope xmlns:s='http://schemas.xmlsoap.org/soap/envelope/'><s:Body><u:Browse xmlns:u='urn:schemas-upnp-org:service:ContentDirectory:1'><ObjectID>$1</ObjectID></u:Browse></s:Body></s:Envelope>"
 }
 get device.xml |grep -q Nautilus
 get ContentDirectory.xml |grep -q Browse
@@ -46,6 +47,16 @@ if [ -x "$ff" ]; then
   "$ff" -v error -i "$tmp/demo.avi" -c:v libvpx -deadline realtime -an "$tmp/demo.webm"
   "$ff" -v error -i "$tmp/demo.avi" -c:v libx264 -an "$tmp/demo.mp4"
   configure auto
+  browse 1 |grep -q 'albumArtURI.*cover/4.jpg'
+  get cover/4.jpg >"$tmp/frame.jpg"
+  "$ff" -v error -xerror -i "$tmp/frame.jpg" -f null -
+  "$ff" -v error -f lavfi -i color=red:size=160x240 -frames:v 1 "$tmp/poster.jpg"
+  get cover/4.jpg >"$tmp/art.jpg"
+  "$ff" -hide_banner -i "$tmp/art.jpg" 2>&1 |grep -q '320x480'
+  AGENT="LG webOS TV" browse 1 | grep -q 'live/4.ts.*video/4'
+  browse 1 | grep -q 'video/4.*live/4.ts'
+  echo 'OK: LG ordering, local poster and video frame'
+
   browse 1 |grep -q 'live/4.ts'
   browse 1 |grep -q 'live/5.ts'
   if browse 1 |grep -q 'live/6.ts'; then exit 1; fi

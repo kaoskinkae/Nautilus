@@ -45,7 +45,7 @@ final class Stream {
   var finished = false, cancelled = false
   func run(
     _ fd: Int32, _ file: FileHandle, _ length: Int64, cancel: () -> Void = {},
-    _ report: (Int) -> Void
+    _ report: @escaping (Int) -> Void
   ) {
     let chunk = 256 * 1024
     guard length > chunk, pool.wait(timeout: .now()) == .success else {
@@ -88,7 +88,29 @@ final class Stream {
       reader.wait()
       pool.signal()
     }
-    var next = 0.0
+    // Keep measuring the queue while the socket is blocked by the player.
+    let meterQueue = DispatchQueue(label: "Nautilus.buffer")
+    let meter = DispatchSource.makeTimerSource(queue: meterQueue)
+    meter.schedule(deadline: .now(), repeating: .milliseconds(250))
+    meter.setEventHandler { [self] in
+      lock.lock()
+      let level = min(100, queued * 100 / (window.limit * chunk))
+      lock.unlock()
+      report(level)
+    }
+    meter.resume()
+    defer {
+      meter.cancel()
+      meterQueue.sync {}
+    }
+
+    // Build a short reserve without delaying startup indefinitely on slow disks.
+    let warmup = Date().addingTimeInterval(0.45)
+    lock.lock()
+    while !finished && queued < min(length, 1024 * 1024) {
+      if !lock.wait(until: warmup) { break }
+    }
+    lock.unlock()
     var starved = false
     while true {
       lock.lock()
@@ -109,14 +131,10 @@ final class Stream {
         first = 0
       }
       queued -= data.count
-      let level = min(100, queued * 100 / (window.limit * chunk))
+
       lock.signal()
       lock.unlock()
-      let now = ProcessInfo.processInfo.systemUptime
-      if now >= next {
-        report(level)
-        next = now + 0.25
-      }
+
       if !sendAll(fd, data) { return }
       lock.lock()
       let last = window.sampled
@@ -185,7 +203,10 @@ func handle(_ fd: Int32, _ host: String) {
       return fail("400 Bad Request")
     }
     while raw.count < end.upperBound + len { if !more() { return } }
-    guard let text = catalog.soap(key, Data(raw[end.upperBound...].prefix(len))) else {
+    let lg = ["lge", "lg tv", "lg smart", "webos", "netcast", "lg dlna"].contains {
+      agent.lowercased().contains($0)
+    }
+    guard let text = catalog.soap(key, Data(raw[end.upperBound...].prefix(len)), lg: lg) else {
       return fail("400 Bad Request")
     }
     return xml(text)
@@ -198,6 +219,15 @@ func handle(_ fd: Int32, _ host: String) {
   guard parts.count == 2 else { return fail() }
   let id = (String(parts[1]) as NSString).deletingPathExtension
   guard let node = catalog.nodes[id] else { return fail() }
+  if path == "/cover/" + id + ".jpg", let file = node.file {
+    guard let data = artwork(file) else { return fail() }
+    if head("200 OK", Int64(data.count), "image/jpeg", "Cache-Control: private, max-age=300\r\n"),
+      verb != "HEAD"
+    {
+      _ = sendAll(fd, data)
+    }
+    return
+  }
   if path == "/live/" + id + ".ts", let file = node.file, safe(file),
     compatibleStream(file, catalog.mode)
   {
