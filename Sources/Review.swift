@@ -3,6 +3,7 @@ import SwiftUI
 struct VideoCheck: Codable {
   let modified: Date
   let size: Int64
+  var duration: String? = nil
   let result: String
   let details: String
   var warning: Bool { result != "Sin errores de lectura" }
@@ -14,7 +15,11 @@ struct VideoCheck: Codable {
       ]), info.isRegularFile == true, info.isSymbolicLink == false,
       let date = info.contentModificationDate, let size = info.fileSize
     else { return nil }
-    if !full, let previous, previous.modified == date, previous.size == size { return previous }
+    if !full, let previous, previous.duration != nil, previous.modified == date,
+      previous.size == size
+    {
+      return previous
+    }
     let task = Process()
     let log = Pipe()
     task.executableURL = assets.appendingPathComponent("Runtime/ffmpeg")
@@ -31,6 +36,7 @@ struct VideoCheck: Codable {
     DispatchQueue.global().asyncAfter(deadline: .now() + 600) {
       if task.isRunning { task.terminate() }
     }
+    var duration = ""
     var summary = Data()
     var pending = ""
     var codecs = [String]()
@@ -42,6 +48,12 @@ struct VideoCheck: Codable {
       var lines = text.components(separatedBy: "\n")
       pending = String((lines.popLast() ?? "").suffix(1024))
       for line in lines {
+        if let marker = line.range(of: "Duration: ") {
+          let value = String(line[marker.upperBound...].prefix { $0 != "," })
+          if value.range(of: #"^\d+:\d\d:\d\d[.]\d+$"#, options: .regularExpression) != nil {
+            duration = value
+          }
+        }
         if line.contains("Stream #0:"), let field = line.components(separatedBy: ": ").last,
           line.contains("Video:") || line.contains("Audio:")
         {
@@ -73,7 +85,7 @@ struct VideoCheck: Codable {
       label = "Sin errores de lectura"
     }
     return VideoCheck(
-      modified: date, size: Int64(size), result: label,
+      modified: date, size: Int64(size), duration: duration, result: label,
       details: ([ext.uppercased()] + codecs).joined(separator: " · "))
   }
 }
@@ -105,6 +117,7 @@ extension Library {
       }
       DispatchQueue.main.async {
         self.checking = false
+        self.refreshCatalog()
         if let data = try? JSONEncoder().encode(self.checks) {
           UserDefaults.standard.set(data, forKey: "videoChecks")
         }

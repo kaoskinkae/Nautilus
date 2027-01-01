@@ -1,3 +1,12 @@
+# Nautilus 0.4.0 — Intel
+
+- Optional macOS system service with startup before login, background library refresh and recovery after network changes.
+- LG profiles by IP, live throughput and last observed transfer stall.
+- Stream copy for compatible H.264 and AAC tracks, plus 720p conversion.
+- Byte and time seeking, duration metadata and silent forward/reverse previews for supported players.
+
+Tested local seeking, frame order, service recovery, HTTP, SSDP and LG discovery. Remote-control playback and startup on a cold boot still need confirmation.
+
 # Nautilus 0.3.4 — Intel
 
 - Add optional online movie and series posters from Cinemeta and MetaHub. Prefer local artwork and fall back to a video frame.

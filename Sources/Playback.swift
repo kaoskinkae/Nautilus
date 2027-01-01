@@ -48,7 +48,7 @@ struct PlaybackSettings: View {
                 Text("Automática").tag("auto")
                 Text("Forzar").tag("force")
             }.pickerStyle(.segmented).onChange(of:mode) { _ in library.scan() }
-            Text(mode == "direct" ? "Envía el archivo original sin convertirlo." : (mode == "auto" ? "En LG prioriza convertir AVI y WebM. Los demás vídeos se envían directamente. " : "Convierte todos los vídeos al reproducirlos. ") + "H.264 y AAC en directo, sin avance rápido. Actualiza el catálogo del reproductor.").font(.caption).fixedSize(horizontal:false,vertical:true)
+            Text(mode == "direct" ? "Envía el archivo original sin convertirlo." : (mode == "auto" ? "En LG prioriza convertir AVI y WebM. Los demás vídeos se envían directamente. " : "Convierte todos los vídeos al reproducirlos. ") + "Saltos por tiempo en reproductores compatibles. Ajusta el perfil en Equipos → ⓘ.").font(.caption).fixedSize(horizontal:false,vertical:true)
             Divider()
             Text("Para poder adelantar, guarda una copia MP4 junto al original.").font(.callout)
             HStack {

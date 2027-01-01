@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 let group = "239.255.255.250"
-let server = "macOS/13 UPnP/1.0 Nautilus/0.3.4"
+let server = "macOS/13 UPnP/1.0 Nautilus/0.4.0"
 let device = "urn:schemas-upnp-org:device:MediaServer:1"
 let renderer = "urn:schemas-upnp-org:device:MediaRenderer:1"
 let uid: String = {
@@ -87,7 +87,7 @@ func acceptHTTP(_ fd: Int32) {
       if errno == EINTR { continue }
       exit(1)
     }
-    guard local(a), slots.wait(timeout: .now()) == .success else {
+    guard local(a), !(daemon && control.paused), slots.wait(timeout: .now()) == .success else {
       close(client)
       continue
     }
@@ -115,48 +115,97 @@ func descriptionXML(_ single: Bool) -> String {
     <UDN>\(uid)</UDN><dlna:X_DLNADOC>DMS-1.50</dlna:X_DLNADOC><iconList>\(arts)</iconList><serviceList>\(list)</serviceList></device></root>
     """
 }
-func udp(_ listen: Bool) -> Int32 {
-  let fd = socket(AF_INET, SOCK_DGRAM, 0)
+private func systemSocket(_ key: String) -> Int32? {
+  guard daemon else { return nil }
+  let storage = UnsafeMutablePointer<Int32>.allocate(capacity: 1)
+  defer { storage.deallocate() }
+  var list = storage
+  var count = 0
+  guard launch_activate_socket(key, &list, &count) == 0, list != storage else { return nil }
+  defer { free(list) }
+  guard count > 0 else { return nil }
+  if count > 1 { for i in 1..<count { close(list[i]) } }
+  let fd = list[0]
+  _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK)
+  _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
+  return fd
+}
+private let inboundFD = systemSocket("Discovery")
+private let outboundFD = systemSocket("Announcements")
+private let probeFD = systemSocket("Probe")
+func udp(_ listen: Bool, probe: Bool = false) -> Int32 {
+  let inherited = listen ? inboundFD : (probe ? probeFD : outboundFD)
+  let fd = inherited.map { dup($0) } ?? socket(AF_INET, SOCK_DGRAM, 0)
+  _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
+
   var one: Int32 = 1
   var iface = in_addr(s_addr: inet_addr(ip))
   var timeout = timeval(tv_sec: 0, tv_usec: 300000)
   setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-  setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, &iface, 4)
+  if setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, &iface, 4) != 0 { exit(1) }
+  if !listen && inherited == nil {
+    var source = addr(ip, 0)
+    guard address(&source, { bind(fd, $0, $1.pointee) }) == 0 else { exit(1) }
+  }
   if listen {
     setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, 4)
     setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &one, 4)
-    var a = addr("0.0.0.0", 1900)
+    var a = addr(group, 1900)
     var membership = ip_mreq(imr_multiaddr: in_addr(s_addr: inet_addr(group)), imr_interface: iface)
-    guard address(&a, { bind(fd, $0, $1.pointee) }) == 0,
-      setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &membership, 8) == 0
-    else { exit(1) }
+    if inherited == nil && address(&a, { bind(fd, $0, $1.pointee) }) != 0 { exit(1) }
+    if setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &membership, 8) != 0 && errno != EADDRINUSE {
+      exit(1)
+    }
   }
   return fd
 }
 func transmit(_ fd: Int32, _ message: String, _ target: sockaddr_in) {
   var a = target
-  _ = address(&a) { sendto(fd, message, message.utf8.count, 0, $0, $1.pointee) }
+  let n = address(&a) { sendto(fd, message, message.utf8.count, 0, $0, $1.pointee) }
+  if n < 0 { emit("diagnostic\t-\tSSDP · " + String(cString: strerror(errno))) }
 }
 func receive(_ fd: Int32) -> (sockaddr_in, String, [String: String])? {
   var a = sockaddr_in()
   var bytes = [UInt8](repeating: 0, count: 8192)
   let n = address(&a) { recvfrom(fd, &bytes, 8192, 0, $0, $1) }
+  if n < 0 && errno != EAGAIN && errno != EINTR {
+    emit("diagnostic\t-\tSSDP · " + String(cString: strerror(errno)))
+    sleep(1)
+  }
   guard n > 0, local(a) else { return nil }
   let lines = String(decoding: bytes.prefix(n), as: UTF8.self).components(separatedBy: "\r\n")
   return (a, lines[0], headers(lines))
 }
 func advertise() {
-  let fd = udp(true)
+  var fd = udp(true)
+  var outbound = udp(false)
+  var renew = ProcessInfo.processInfo.systemUptime + 120
+  var previous = Date()
   var next = 0.0
   var intervals = [45, 10, 3, 1]
   while true {
+    if daemon && control.paused {
+      next = 0
+      sleep(1)
+      continue
+    }
     let now = ProcessInfo.processInfo.systemUptime
+    if now >= renew || Date().timeIntervalSince(previous) > 10 {
+      let fresh = udp(true)
+      close(fd)
+      fd = fresh
+      close(outbound)
+      outbound = udp(false)
+      renew = now + 120
+      next = 0
+    }
+    previous = Date()
     let notify = now >= next
     let target: sockaddr_in
     let kind: String
     let prefix: String
     if notify {
-      next = now + Double(intervals.popLast() ?? 45)
+      next = now + Double(intervals.popLast() ?? 25)
       target = addr(group, 1900)
       kind = "ssdp:all"
       prefix = "NOTIFY * HTTP/1.1\r\nHOST: \(group):1900\r\nNTS: ssdp:alive\r\nNT"
@@ -171,7 +220,7 @@ func advertise() {
     where kind == "ssdp:all" || kind == type.lowercased() {
       let usn = type == uid ? uid : uid + "::" + type
       transmit(
-        fd,
+        outbound,
         "\(prefix): \(type)\r\nUSN: \(usn)\r\nLOCATION: \(base)/device.xml\r\nSERVER: \(server)\r\nCACHE-CONTROL: max-age=180\r\n\r\n",
         target)
     }
@@ -179,7 +228,7 @@ func advertise() {
   }
 }
 func search(_ types: [String], seconds: Double, _ result: (String, [String: String]) -> Void) {
-  let fd = udp(false)
+  let fd = udp(false, probe: true)
   defer { close(fd) }
   for type in types {
     transmit(

@@ -1,6 +1,7 @@
 import SwiftUI
 import ServiceManagement
 
+let usesService = FileManager.default.fileExists(atPath:"/Library/LaunchDaemons/com.kaoskinkae.Nautilus.\(getuid()).plist")
 let assets = Bundle.main.bundleURL.pathExtension == "app" ? Bundle.main.resourceURL! : URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent()
 let sections = ["Presentación","Carpetas","Equipos","Opciones","Formatos"]
 let icons = ["info.circle","folder","desktopcomputer","gearshape","play.rectangle"]
@@ -11,6 +12,7 @@ struct Client {
     var agent: String
     var last = Date()
     var buffer = 0
+    var route = "", metric = "", interruption = ""
     var requests = 0
     var transfers = 0
 }
@@ -22,14 +24,26 @@ class Library: ObservableObject {
     @Published var converter: Process?
     @Published var conversionStatus = ""
     @Published var diagnostic = ""
+    @Published var profiles = UserDefaults.standard.dictionary(forKey:"devicePlayback") as? [String:String] ?? [:]
+    func setProfile(_ value:String,for ip:String) {
+        profiles[ip] = value == "auto" ? nil : value
+        UserDefaults.standard.set(profiles,forKey:"devicePlayback")
+        refreshCatalog()
+    }
     @Published var movieCount = 0
     @Published var hiddenVideos = Set(UserDefaults.standard.stringArray(forKey:"hiddenVideos") ?? [])
     @Published var checks = (try? JSONDecoder().decode([String:VideoCheck].self,from:UserDefaults.standard.data(forKey:"videoChecks") ?? Data())) ?? [:]
     @Published var checking = false
     var reviewAgain = false
+    var durations:[String:String] {
+        checks.compactMapValues { check in
+            guard let duration = check.duration, !duration.isEmpty else {return nil}
+            return duration
+        }
+    }
     func refreshCatalog() {
         movieCount = videos.filter{!hiddenVideos.contains($0)}.count
-        if let handle = channel,let data = try? JSONSerialization.data(withJSONObject:["online":UserDefaults.standard.bool(forKey:"onlinePosters"),"playback":playbackMode,"files":visibleFiles,"roots":roots]) {send(data,to:handle)}
+        if let handle = channel,let data = try? JSONSerialization.data(withJSONObject:["hidden":Array(self.hiddenVideos),"minutes":self.minutes,"durations":self.durations,"profiles":self.profiles,"online":UserDefaults.standard.bool(forKey:"onlinePosters"),"playback":playbackMode,"files":visibleFiles,"roots":roots]) {send(data,to:handle)}
     }
 
     private var awake: NSObjectProtocol?
@@ -60,6 +74,15 @@ class Library: ObservableObject {
         let parts = line.components(separatedBy:"\t")
         guard parts.count == 3 else { status = line; failures = 0; return }
         if parts[0] == "diagnostic" { diagnostic = parts[2]; return }
+        if parts[0] == "metric" || parts[0] == "route" {
+            guard var device = devices[parts[1]],device.transfers > 0 else {return}
+            if parts[0] == "route" {device.route = parts[2];device.metric = ""}
+            else {device.metric = parts[2]
+                if parts[2].contains("Esperando") {device.interruption = Date().formatted(date:.omitted,time:.standard)+" · "+parts[2]}
+            }
+            devices[parts[1]] = device
+            return
+        }
         if parts[0] == "buffer" { devices[parts[1]]?.buffer = Int(parts[2]) ?? 0; return }
         var device = devices[parts[1]] ?? Client(agent:parts[2])
         if parts[0] != "end" { device.requests += 1 }
@@ -163,11 +186,13 @@ class Library: ObservableObject {
         retry = task
         DispatchQueue.main.asyncAfter(deadline:.now()+Double(delay),execute:task)
     }
-    func stop() {
+    func stop(_ pause:Bool=false) {
         startAfterScan = false
         retry?.cancel()
         retry = nil
-        if let p = process, p.isRunning { p.terminate() }
+        if pause && usesService,let channel {
+            writer.sync {try? channel.write(contentsOf:Data("{\"pause\":true}\n".utf8));try? channel.close()}
+        } else if let p = process, p.isRunning { p.terminate() }
         allowSleep()
         diagnostic = ""
         channel = nil
@@ -180,7 +205,7 @@ class Library: ObservableObject {
         retry?.cancel()
         retry = nil
         let p = Process(), input = Pipe(), output = Pipe()
-        configureEngine(p)
+        configureEngine(p,usesService ? ["--bridge"]:[])
         p.standardInput = input
         p.standardOutput = output
         p.terminationHandler = { child in
@@ -189,7 +214,7 @@ class Library: ObservableObject {
             }
         }
         do {
-            let data = try JSONSerialization.data(withJSONObject:["name":name,"online":UserDefaults.standard.bool(forKey:"onlinePosters"),"playback":self.playbackMode,"files":visibleFiles,"roots":roots])
+            let data = try JSONSerialization.data(withJSONObject:["name":name,"hidden":Array(self.hiddenVideos),"minutes":self.minutes,"durations":self.durations,"profiles":self.profiles,"online":UserDefaults.standard.bool(forKey:"onlinePosters"),"playback":self.playbackMode,"files":visibleFiles,"roots":roots])
             try p.run()
             process = p
             status = "Iniciando…"
@@ -313,7 +338,7 @@ struct Panel: View {
                             Text(library.scanning ? "Buscando archivos…" : library.status)
                             Spacer()
                             Button(library.runningOrRetrying ? "Detener servidor" : "Iniciar servidor") {
-                                if library.runningOrRetrying { library.stop() } else { library.start(name) }
+                                if library.runningOrRetrying { library.stop(true) } else { library.start(name) }
                             }.disabled(library.process == nil && (library.scanning || name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty))
                         }
                         Text("DLNA · Acceso sin contraseña en tu red local.").font(.caption).foregroundStyle(.secondary)
@@ -326,7 +351,7 @@ struct Panel: View {
                                 error = SMAppService.mainApp.status == .requiresApproval ? "Autoriza Nautilus en Ajustes del Sistema." : ""
                             } catch { self.error = error.localizedDescription }
                         }
-                        Toggle("Iniciar el servidor DLNA al abrir Nautilus",isOn:$autoServer)
+                        if usesService {Label("Servidor activo antes de iniciar sesión",systemImage:"power").font(.caption)} else {Toggle("Iniciar el servidor DLNA al abrir Nautilus",isOn:$autoServer)}
                         if !error.isEmpty { Text(error).font(.caption) }
                         HStack {
                             Button("Diagnóstico DLNA") { library.diagnose() }
@@ -334,7 +359,7 @@ struct Panel: View {
                         }
                         Spacer()
                         Divider()
-                        Text("Cerrar la ventana mantiene el servidor activo. Para volver, abre Nautilus desde Finder.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                        Text(usesService ? "Salir cierra la ventana de control. Detener servidor pausa DLNA hasta que lo inicies o reinicies el Mac." : "Cerrar la ventana mantiene el servidor activo. Para volver, abre Nautilus desde Finder.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                         HStack {
                             Button("Ocultar ventana") { NSApp.keyWindow?.performClose(nil) }
                             Spacer()
@@ -377,7 +402,7 @@ final class NautilusDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate 
         }
         NSApp.mainMenu = menu
         library.scan()
-        if UserDefaults.standard.object(forKey:"autoServer") as? Bool ?? true {
+        if usesService || (UserDefaults.standard.object(forKey:"autoServer") as? Bool ?? true) {
             library.startAfterScan = true
         }
         let event = NSAppleEventManager.shared().currentAppleEvent

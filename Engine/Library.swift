@@ -52,6 +52,8 @@ func scpd(_ key: String) -> String {
 }
 struct Config: Decodable {
   let online: Bool?
+  let durations: [String: String]?
+  let profiles: [String: String]?
   let playback: String?
   let name: String?
   let roots: [String: String]
@@ -75,7 +77,9 @@ struct Node: Equatable {
     let p = (file as NSString).deletingPathExtension + "." + ext
     return safe(p) ? p : nil
   }
-  func xml(_ id: String, mode: String, lg: Bool, cover: String?) -> String {
+  func xml(_ id: String, mode: String, lg: Bool, durations: [String: String], cover: String?)
+    -> String
+  {
     var tag = "container"
     var type = "container.storageFolder"
     var res = ""
@@ -87,14 +91,16 @@ struct Node: Equatable {
       attr = ""
       type = format.hasPrefix("audio") ? "item.audioItem.musicTrack" : "item.videoItem"
       let suffix = (file as NSString).pathExtension.lowercased()
+      var timing = ""
+      if let value = durations[file], seconds(value) != nil { timing = " duration=\"\(value)\"" }
       let flags = "DLNA.ORG_FLAGS=01700000000000000000000000000000"
       res =
-        "<res protocolInfo=\"http-get:*:\(format):DLNA.ORG_OP=01;DLNA.ORG_CI=0;\(flags)\" size=\"\(size)\">\(base)/video/\(id).\(suffix)</res>"
+        "<res protocolInfo=\"http-get:*:\(format):DLNA.ORG_OP=01;DLNA.ORG_CI=0;\(flags)\" size=\"\(size)\"\(timing)>\(base)/video/\(id).\(suffix)</res>"
       if compatibleStream(file, mode) {
         let live =
-          "<res protocolInfo=\"http-get:*:video/mp2t:DLNA.ORG_OP=00;DLNA.ORG_CI=1;\(flags)\">\(base)/live/\(id).ts</res>"
+          "<res protocolInfo=\"http-get:*:video/mp2t:DLNA.ORG_OP=10;\(speedFlags)DLNA.ORG_CI=1;\(flags)\"\(timing)>\(base)/live/\(id).ts</res>"
         // LG players may only try the first resource. Prefer conversion for AVI/WebM on LG.
-        res = (mode == "force" || lg) ? live + res : res + live
+        res = (mode != "auto" || lg) ? live + res : res + live
       }
       for (ext, m) in subtitles where caption(ext) != nil {
         let url = "\(base)/subtitles/\(id).\(ext)"
@@ -112,6 +118,8 @@ struct Node: Equatable {
 struct Catalog {
   var coverIDs = [String: String]()
   var online = false
+  var durations = [String: String]()
+  var profiles = [String: String]()
   var mode = "auto"
   var nodes = [String: Node]()
   var ids = [String: String]()
@@ -145,7 +153,12 @@ struct Catalog {
         }
       }
     }
-    if online != (config.online ?? false) || nodes != next || mode != (config.playback ?? "auto") {
+    if durations != (config.durations ?? [:]) || profiles != (config.profiles ?? [:])
+      || online != (config.online ?? false) || nodes != next
+      || mode != (config.playback ?? "auto")
+    {
+      durations = config.durations ?? [:]
+      profiles = config.profiles ?? [:]
       online = config.online ?? false
       mode = config.playback ?? "auto"
       revision &+= 1
@@ -163,7 +176,7 @@ struct Catalog {
       }
     }
   }
-  func soap(_ key: String, _ data: Data, lg: Bool) -> String? {
+  func soap(_ key: String, _ data: Data, lg: Bool, host: String) -> String? {
     guard let doc = parseXML(data),
       let method = doc.elements(forLocalName: "Body", uri: doc.uri).first?.children?.compactMap({
         $0 as? XMLElement
@@ -181,8 +194,10 @@ struct Catalog {
       let ids = arg("BrowseFlag") == "BrowseMetadata" ? [id] : node.children
       let page = ids.dropFirst(min(offset, ids.count)).prefix(
         count == 0 ? ids.count : min(count, ids.count))
-      let items = page.compactMap { nodes[$0]?.xml($0, mode: mode, lg: lg, cover: coverIDs[$0]) }
-        .joined()
+      let items = page.compactMap {
+        nodes[$0]?.xml($0, mode: playback(host), lg: lg, durations: durations, cover: coverIDs[$0])
+      }
+      .joined()
       let xml =
         "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:sec=\"http://www.sec.co.kr/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">\(items)</DIDL-Lite>"
       values = [

@@ -41,11 +41,12 @@ final class Stream {
   let lock = NSCondition()
   var blocks = [Data]()
   var first = 0, queued = 0
+  var sent = 0
   var window = ReadAhead()
   var finished = false, cancelled = false
   func run(
     _ fd: Int32, _ file: FileHandle, _ length: Int64, cancel: () -> Void = {},
-    _ report: @escaping (Int) -> Void
+    _ report: @escaping (Int, Double, String) -> Void
   ) {
     let chunk = 256 * 1024
     guard length > chunk, pool.wait(timeout: .now()) == .success else {
@@ -92,11 +93,24 @@ final class Stream {
     let meterQueue = DispatchQueue(label: "Nautilus.buffer")
     let meter = DispatchSource.makeTimerSource(queue: meterQueue)
     meter.schedule(deadline: .now(), repeating: .milliseconds(250))
+    var previous = 0
+    var sampled = ProcessInfo.processInfo.systemUptime
+    var lastProgress = sampled
     meter.setEventHandler { [self] in
       lock.lock()
       let level = min(100, queued * 100 / (window.limit * chunk))
+      let current = sent
+      let empty = queued == 0
       lock.unlock()
-      report(level)
+      let now = ProcessInfo.processInfo.systemUptime
+      if current != previous { lastProgress = now }
+      let speed = Double(current - previous) * 8 / max(0.001, now - sampled) / 1_000_000
+      previous = current
+      sampled = now
+      let status =
+        now - lastProgress < 2
+        ? "Envío" : (empty ? "Esperando datos del Mac" : "Esperando al reproductor o la red")
+      report(level, speed, status)
     }
     meter.resume()
     defer {
@@ -137,6 +151,7 @@ final class Stream {
 
       if !sendAll(fd, data) { return }
       lock.lock()
+      sent += data.count
       let last = window.sampled
       window.record(data.count, now: ProcessInfo.processInfo.systemUptime, starved: starved)
       if last != window.sampled {
@@ -208,7 +223,8 @@ func handle(_ fd: Int32, _ host: String) {
     let lg = ["lge", "lg tv", "lg smart", "webos", "netcast", "lg dlna"].contains {
       agent.lowercased().contains($0)
     }
-    guard let text = catalog.soap(key, Data(raw[end.upperBound...].prefix(len)), lg: lg) else {
+    guard let text = catalog.soap(key, Data(raw[end.upperBound...].prefix(len)), lg: lg, host: host)
+    else {
       return fail("400 Bad Request")
     }
     return xml(text)
@@ -231,9 +247,9 @@ func handle(_ fd: Int32, _ host: String) {
     return
   }
   if path == "/live/" + id + ".ts", let file = node.file, safe(file),
-    compatibleStream(file, catalog.mode)
+    compatibleStream(file, catalog.playback(host))
   {
-    return live(fd, file, verb == "HEAD", event)
+    return live(fd, file, verb == "HEAD", h, catalog.playback(host), event)
   }
   let suffix = ((node.file ?? "") as NSString).pathExtension.lowercased()
   let video = path == "/video/" + id || path == "/video/" + id + "." + suffix
@@ -277,5 +293,9 @@ func handle(_ fd: Int32, _ host: String) {
   else { return }
   event("start")
   defer { event("end") }
-  Stream().run(fd, stream, count) { event("buffer", String($0)) }
+  event("route", "Directa")
+  Stream().run(fd, stream, count) { level, rate, status in
+    event("buffer", String(level))
+    event("metric", String(format: "%.1f Mbps · ", rate) + status)
+  }
 }

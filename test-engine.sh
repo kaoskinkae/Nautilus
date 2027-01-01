@@ -27,6 +27,11 @@ browse 0 |grep -q Películas
 browse 1 |grep -q TV
 browse 2 |grep -q 'A &amp;amp; B'
 get video/3 |cmp - "$file"
+for block in 13 3; do
+  curl -fsS -r "$((block*1048576))-$(((block+1)*1048576-1))" "$base/video/3.mp4" >"$tmp/jump"
+  dd if="$file" bs=1048576 skip="$block" count=1 2>/dev/null |cmp - "$tmp/jump"
+done
+
 browse 2 |grep -q "video/3.mp4"
 curl -fsS -H "Range: Bytes= 0-127" "$base/video/3.mp4?dlna=1" >"$tmp/start"
 head -c128 "$file" |cmp - "$tmp/start"
@@ -77,6 +82,50 @@ if [ -x "$ff" ]; then
   test "$(curl -s -o /dev/null -w '%{http_code}' "$base/live/4.ts")" = 404
   configure force
   validate 6
+  profile() {
+    echo "{\"durations\":{\"$tmp/demo.mp4\":\"00:00:04.00\"},\"profiles\":{\"127.0.0.1\":\"$1\"},\"playback\":\"auto\",\"roots\":{\"$tmp\":\"Películas\"},\"files\":{\"Películas\":[\"$tmp/demo.avi\",\"$tmp/demo.webm\",\"$tmp/demo.mp4\"]}}" >&3
+    sleep .25
+  }
+  profile original
+  for i in {1..30}; do if browse 1 |grep -q "duration="; then break; fi; sleep .1; done
+  browse 1 |grep -q "duration="
+  if browse 1 |grep -q 'live/'; then exit 1; fi
+  profile compatible
+  for i in {1..30}; do if browse 1 |grep -q "live/6.ts"; then break; fi; sleep .1; done
+  browse 1 |grep -q 'live/6.ts.*video/6.mp4'
+  validate 6
+  frames() { "$ff" -v error -i "$1" -map 0:v:0 -f hash -; }
+  test "$(frames "$tmp/demo.mp4")" = "$(frames "$tmp/live.ts")"
+  profile 720
+  for jump in 2.5 00:00:01.000; do
+    curl -fsS --max-time 15 -D "$tmp/headers" -H "TimeSeekRange.dlna.org: npt=$jump-" "$base/live/6.ts" -o "$tmp/seek.ts"
+    grep -q 'DLNA.ORG_OP=10' "$tmp/headers"
+    "$ff" -v error -i "$tmp/seek.ts" -map 0:v -f framehash - |grep -vc '^#' >"$tmp/count"
+    if [ "$jump" = 2.5 ]; then
+      grep -q 'npt=2.500-' "$tmp/headers"
+      test "$(cat "$tmp/count")" -lt 42
+      test "$(cat "$tmp/count")" -gt 32
+    else
+      grep -q 'npt=1.000-' "$tmp/headers"
+      test "$(cat "$tmp/count")" -gt 70
+    fi
+  done
+  test "$(curl -s -o /dev/null -w '%{http_code}' -H 'TimeSeekRange.dlna.org: npt=999-' "$base/live/6.ts")" = 416
+  test "$(curl -s -o /dev/null -w '%{http_code}' -H 'TimeSeekRange.dlna.org: npt=bad-' "$base/live/6.ts")" = 400
+  echo 'OK: LG profiles, lossless frame comparison, forward/backward DLNA time seeks'
+
+  # Increasing brightness verifies actual frame order across scan windows.
+  "$ff" -v error -f lavfi -i "nullsrc=s=320x180:r=12:d=10,geq=lum='30+1.5*N':cb=128:cr=128" -c:v libx264 -pix_fmt yuv420p -g 12 "$tmp/ramp.mp4"
+  mv "$tmp/ramp.mp4" "$tmp/demo.mp4"
+  for speed in 2 -2 4 -4 8 -8; do
+    pos=0
+    if [ "$speed" -lt 0 ]; then pos=10; fi
+    curl -fsS --max-time 25 -D "$tmp/headers" -H "PlaySpeed.dlna.org: speed=$speed" -H "TimeSeekRange.dlna.org: npt=$pos-" "$base/live/6.ts" -o "$tmp/scan.ts"
+    grep -q "PlaySpeed.dlna.org: speed=$speed" "$tmp/headers"
+    "$ff" -v error -xerror -i "$tmp/scan.ts" -vf "signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-" -f null - > "$tmp/levels"
+    awk -F= -v speed="$speed" '/YAVG=/{if(n && ($2-prev)*speed<0)exit 1;prev=$2;n++}END{if(n<12)exit 1}' "$tmp/levels"
+  done
+  echo 'OK: VHS scan frame order at ±2, ±4, ±8'
   "$ff" -v error -stream_loop 30 -i "$tmp/demo.avi" -c copy "$tmp/long.avi"
   mv "$tmp/long.avi" "$tmp/demo.avi"
   curl -fsS --max-time 10 "$base/live/4.ts" 2>/dev/null |head -c 188 >"$tmp/start"

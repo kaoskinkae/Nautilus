@@ -131,8 +131,20 @@ struct Devices: View {
                     VStack(alignment:.leading,spacing:6) {
                         Text(title).bold()
                         Text(kind+" · "+ip)
+                        Picker("Perfil",selection:Binding(get:{library.profiles[ip] ?? "auto"},set:{library.setProfile($0,for:ip)})) {
+                            Text("Según servidor").tag("auto")
+                            Text("LG · Original").tag("original")
+                            Text("LG · Compatible / VHS").tag("compatible")
+                            Text("LG · 720p").tag("720")
+                        }
+                        Text("VHS requiere un mando y reproductor compatibles con velocidad DLNA. Perfil por IP. Vuelve a abrir la carpeta.").font(.caption).foregroundStyle(.secondary)
                         Text([device.manufacturer,device.modelName,device.modelDescription,device.server,device.identifier].compactMap{$0}.filter{!$0.isEmpty}.joined(separator:"\n"))
                         if let client {
+                            if !client.route.isEmpty {
+                                Text(client.route).bold()
+                                if client.transfers > 0 {Text(client.metric);Text("Búfer del Mac · \(client.buffer)%")}
+                                if !client.interruption.isEmpty {Text("Última espera · "+client.interruption).font(.caption).foregroundStyle(.orange)}
+                            }
                             Text(client.agent)
                             Text(t[10]+" · "+client.last.formatted())
                             Text("HTTP · "+String(client.requests)+"     ↑ "+String(client.transfers))

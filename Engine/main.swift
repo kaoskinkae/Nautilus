@@ -1,6 +1,10 @@
 import Foundation
 
 func emit(_ line: String) {
+  if daemon {
+    control.publish(line)
+    return
+  }
   print(line)
   fflush(stdout)
 }
@@ -77,6 +81,25 @@ func diagnose() async {
 }
 
 signal(SIGPIPE, SIG_IGN)
+let daemon = CommandLine.arguments.contains("--service")
+if CommandLine.arguments.contains("--bridge") { Service.bridge() }
+if CommandLine.arguments.contains("--setup") {
+  guard let d = UserDefaults(suiteName: "com.kaoskinkae.Nautilus"),
+    let folders = d.dictionary(forKey: "folders") as? [String: String], !folders.isEmpty
+  else { exit(1) }
+  let settings: Service.Settings = [
+    "name": d.string(forKey: "serverName") ?? "Nautilus",
+    "roots": folders.mapValues { _ in "Películas" },
+    "hidden": d.stringArray(forKey: "hiddenVideos") ?? [],
+    "minutes": max(1, d.object(forKey: "minutes") as? Int ?? 5),
+    "profiles": d.dictionary(forKey: "devicePlayback") ?? [:],
+    "playback": d.string(forKey: "playbackMode") ?? "auto",
+    "online": d.bool(forKey: "onlinePosters"),
+  ]
+  try Service.save(Service.rescan(settings))
+  exit(0)
+}
+
 let testing = CommandLine.arguments.contains("--loopback")
 guard let network = testing ? ("127.0.0.1", UInt32(0xffff_ffff)) : localNetwork() else { exit(1) }
 let (ip, mask) = network
@@ -90,7 +113,16 @@ if CommandLine.arguments.contains("--devices") {
 func decode(_ line: String) -> Config? {
   try? JSONDecoder().decode(Config.self, from: Data(line.utf8))
 }
-guard let first = readLine(), let config = decode(first),
+func initialConfig() -> Config? {
+  if daemon {
+    guard getuid() != 0,
+      let data = try? JSONSerialization.data(withJSONObject: Service.rescan(Service.load()))
+    else { return nil }
+    return try? JSONDecoder().decode(Config.self, from: data)
+  }
+  return readLine().flatMap(decode)
+}
+guard let config = initialConfig(),
   let listener = listenHTTP(testing ? 0 : 8896) ?? listenHTTP(0)
 else { exit(1) }
 let base = "http://\(ip):\(listener.1)"
@@ -107,7 +139,25 @@ var library = Catalog()
 library.update(config)
 preparePosters()
 DispatchQueue.global().async { acceptHTTP(listener.0) }
-if testing { emit(base) } else { DispatchQueue.global().async { advertise() } }
+if testing {
+  emit(base)
+} else {
+  DispatchQueue.global().async { advertise() }
+  DispatchQueue.global(qos: .utility).async {
+    var misses = 0
+    while true {
+      sleep(10)
+      if let current = localNetwork(), current.0 == ip && current.1 == mask {
+        misses = 0
+      } else {
+        misses += 1
+        if misses >= 2 { exit(1) }
+      }
+    }
+  }
+}
+
+if daemon { Service.supervise() }
 while let line = readLine() {
   if let config = decode(line) {
     var next = state.sync { library }
