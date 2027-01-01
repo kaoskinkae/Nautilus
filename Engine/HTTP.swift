@@ -222,7 +222,7 @@ func handle(_ fd: Int32, _ host: String) {
   let id = (String(parts[1]) as NSString).deletingPathExtension
   guard let node = catalog.nodes[id] else { return fail() }
   if path == "/cover/" + id + ".jpg", let file = node.file {
-    guard let data = artwork(file) else { return fail() }
+    guard let data = artwork(file, online: catalog.online) else { return fail() }
     if head("200 OK", Int64(data.count), "image/jpeg", "Cache-Control: private, max-age=300\r\n"),
       verb != "HEAD"
     {

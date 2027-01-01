@@ -51,6 +51,7 @@ func scpd(_ key: String) -> String {
     "<scpd xmlns=\"urn:schemas-upnp-org:service-1-0\"><specVersion><major>1</major><minor>0</minor></specVersion><actionList>\(list)</actionList><serviceStateTable>\(table)</serviceStateTable></scpd>"
 }
 struct Config: Decodable {
+  let online: Bool?
   let playback: String?
   let name: String?
   let roots: [String: String]
@@ -110,6 +111,7 @@ struct Node: Equatable {
 }
 struct Catalog {
   var coverIDs = [String: String]()
+  var online = false
   var mode = "auto"
   var nodes = [String: Node]()
   var ids = [String: String]()
@@ -143,7 +145,8 @@ struct Catalog {
         }
       }
     }
-    if nodes != next || mode != (config.playback ?? "auto") {
+    if online != (config.online ?? false) || nodes != next || mode != (config.playback ?? "auto") {
+      online = config.online ?? false
       mode = config.playback ?? "auto"
       revision &+= 1
       nodes = next

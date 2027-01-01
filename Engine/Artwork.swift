@@ -8,14 +8,24 @@ private let covers: NSCache<NSString, NSData> = {
 }()
 private let artists = DispatchSemaphore(value: 2)
 
-func artwork(_ file: String) -> Data? {
+func localPoster(_ file: String) -> String? {
   guard safe(file), mime[(file as NSString).pathExtension.lowercased()]?.hasPrefix("video/") == true
   else { return nil }
   let stem = (file as NSString).deletingPathExtension
   let dir = (file as NSString).deletingLastPathComponent
   let candidates = [stem, stem + "-poster", dir + "/poster", dir + "/folder", dir + "/cover"]
     .flatMap { base in ["jpg", "jpeg", "png"].map { base + "." + $0 } }
-  let poster = candidates.first(where: safe)
+  return candidates.first(where: safe)
+}
+func artwork(_ file: String, online: Bool) -> Data? {
+  guard safe(file), mime[(file as NSString).pathExtension.lowercased()]?.hasPrefix("video/") == true
+  else { return nil }
+  let poster = localPoster(file)
+  if online, poster == nil, let q = PosterQuery(file), safe(q.url.path),
+    let jpeg = try? Data(contentsOf: q.url), jpeg.starts(with: [255, 216])
+  {
+    return jpeg
+  }
   let source = poster ?? file
   guard let attrs = try? FileManager.default.attributesOfItem(atPath: source) else { return nil }
   let key =

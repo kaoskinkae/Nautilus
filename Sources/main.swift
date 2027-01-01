@@ -29,7 +29,7 @@ class Library: ObservableObject {
     var reviewAgain = false
     func refreshCatalog() {
         movieCount = videos.filter{!hiddenVideos.contains($0)}.count
-        if let handle = channel,let data = try? JSONSerialization.data(withJSONObject:["playback":playbackMode,"files":visibleFiles,"roots":roots]) {send(data,to:handle)}
+        if let handle = channel,let data = try? JSONSerialization.data(withJSONObject:["online":UserDefaults.standard.bool(forKey:"onlinePosters"),"playback":playbackMode,"files":visibleFiles,"roots":roots]) {send(data,to:handle)}
     }
 
     private var awake: NSObjectProtocol?
@@ -189,7 +189,7 @@ class Library: ObservableObject {
             }
         }
         do {
-            let data = try JSONSerialization.data(withJSONObject:["name":name,"playback":self.playbackMode,"files":visibleFiles,"roots":roots])
+            let data = try JSONSerialization.data(withJSONObject:["name":name,"online":UserDefaults.standard.bool(forKey:"onlinePosters"),"playback":self.playbackMode,"files":visibleFiles,"roots":roots])
             try p.run()
             process = p
             status = "Iniciando…"
@@ -223,6 +223,7 @@ struct Panel: View {
     private func applyAppearance() {
         (NSApp.delegate as? NautilusDelegate)?.applyAppearance(mode)
     }
+    @AppStorage("onlinePosters") var onlinePosters = false
     @AppStorage("serverName") var name = "Nautilus"
     @AppStorage("autoServer") var autoServer = true
     @State var login = SMAppService.mainApp.status == .enabled
@@ -318,6 +319,7 @@ struct Panel: View {
                         Text("DLNA · Acceso sin contraseña en tu red local.").font(.caption).foregroundStyle(.secondary)
                         Divider()
                         TextField("Nombre del servidor",text:$name).disabled(library.process != nil)
+                        Toggle("Carátulas de películas y series en Internet",isOn:$onlinePosters).onChange(of:onlinePosters){ _ in library.refreshCatalog() }.help("Envía títulos a Cinemeta y descarga portadas de MetaHub. Las imágenes locales tienen prioridad.")
                         Toggle("Abrir Nautilus al iniciar sesión",isOn:$login).onChange(of:login) { value in
                             do {
                                 if value { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }

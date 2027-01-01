@@ -1,3 +1,9 @@
+# Nautilus 0.3.4 — Intel
+
+- Add optional online movie and series posters from Cinemeta and MetaHub. Prefer local artwork and fall back to a video frame.
+- Include 0.3.2 and 0.3.3 changes: LG resource ordering, file extensions, 16–32 MiB buffering and video checks with reversible hiding.
+- Live conversion still does not support seeking. LG playback and artwork display require device testing.
+
 # Nautilus 0.3.1 — Intel
 
 - Adapt read-ahead between 4 and 32 MiB per buffered stream.

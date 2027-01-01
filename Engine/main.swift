@@ -105,6 +105,7 @@ for n in [48, 120, 256, 512] {
 let state = DispatchQueue(label: "catalog")
 var library = Catalog()
 library.update(config)
+preparePosters()
 DispatchQueue.global().async { acceptHTTP(listener.0) }
 if testing { emit(base) } else { DispatchQueue.global().async { advertise() } }
 while let line = readLine() {
@@ -112,6 +113,7 @@ while let line = readLine() {
     var next = state.sync { library }
     next.update(config)
     state.sync { library = next }
+    preparePosters()
   } else if line.contains("diagnose") {
     Task.detached { await diagnose() }
   }
