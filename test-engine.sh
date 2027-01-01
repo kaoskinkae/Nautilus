@@ -36,3 +36,42 @@ echo '{"roots":{},"files":{}}' >&3
 sleep .2
 test "$(curl -s -o /dev/null -w '%{http_code}' "$base/video/3")" = 404
 echo 'OK: XML, Browse, streaming, subtitles, ranges, refresh'
+ff="$(dirname "$engine")/ffmpeg"
+if [ -x "$ff" ]; then
+  configure() {
+    echo "{\"playback\":\"$1\",\"roots\":{\"$tmp\":\"Películas\"},\"files\":{\"Películas\":[\"$tmp/demo.avi\",\"$tmp/demo.webm\",\"$tmp/demo.mp4\"]}}" >&3
+    sleep .25
+  }
+  "$ff" -v error -f lavfi -i testsrc2=size=480x270:rate=25 -f lavfi -i anullsrc -t 4 -c:v mpeg4 -c:a mp3 "$tmp/demo.avi"
+  "$ff" -v error -i "$tmp/demo.avi" -c:v libvpx -deadline realtime -an "$tmp/demo.webm"
+  "$ff" -v error -i "$tmp/demo.avi" -c:v libx264 -an "$tmp/demo.mp4"
+  configure auto
+  browse 1 |grep -q 'live/4.ts'
+  browse 1 |grep -q 'live/5.ts'
+  if browse 1 |grep -q 'live/6.ts'; then exit 1; fi
+  get video/4 |cmp - "$tmp/demo.avi"
+  validate() {
+    get "live/$1.ts" >"$tmp/live.ts"
+    "$ff" -v error -xerror -i "$tmp/live.ts" -f null -
+    "$ff" -hide_banner -i "$tmp/live.ts" 2>&1 |grep -q 'Video: h264'
+  }
+  validate 4
+  "$ff" -hide_banner -i "$tmp/live.ts" 2>&1 |grep -q 'Audio: aac'
+  validate 5
+  configure direct
+  test "$(curl -s -o /dev/null -w '%{http_code}' "$base/live/4.ts")" = 404
+  configure force
+  validate 6
+  "$ff" -v error -stream_loop 30 -i "$tmp/demo.avi" -c copy "$tmp/long.avi"
+  mv "$tmp/long.avi" "$tmp/demo.avi"
+  curl -fsS --max-time 10 "$base/live/4.ts" 2>/dev/null |head -c 188 >"$tmp/start"
+  test "$(wc -c <"$tmp/start")" -eq 188
+  for i in {1..60}; do
+    if ! pgrep -P "$pid" -x ffmpeg >/dev/null; then break; fi
+    sleep .1
+  done
+  if pgrep -P "$pid" -x ffmpeg >/dev/null; then exit 1; fi
+  echo 'OK: encoder released after disconnect'
+
+  echo 'OK: Auto AVI/WebM, H.264/AAC, direct and forced MP4'
+fi

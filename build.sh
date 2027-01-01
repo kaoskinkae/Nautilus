@@ -14,7 +14,7 @@ mkdir -p "$app/Resources/Runtime"
 cp .build/release/NautilusEngine "$app/Resources/Runtime/"
 cp "$ffmpeg" "$app/Resources/Runtime/ffmpeg"
 cp Nautilus.jpg Codex.png DLNA.png Intel.png GitHub.png "$app/Resources/"
-sips -c 868 868 -s format png Nautilus.jpg --out .build/mac-icon.png >/dev/null
+swift Tools/Icon.swift
 for n in 48 120 256 512; do
  sips -s format png -Z "$n" Shell.png --out "$app/Resources/shell-$n.png" >/dev/null
 done

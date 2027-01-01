@@ -136,7 +136,7 @@ class Library: ObservableObject {
                     return
                 }
                 if let handle = self.channel,
-                   let data = try? JSONSerialization.data(withJSONObject:["files":sorted,"roots":folders]) {
+                   let data = try? JSONSerialization.data(withJSONObject:["playback":self.playbackMode,"files":sorted,"roots":folders]) {
                     self.send(data,to:handle)
                 }
             }
@@ -182,7 +182,7 @@ class Library: ObservableObject {
             }
         }
         do {
-            let data = try JSONSerialization.data(withJSONObject:["name":name,"files":files,"roots":roots])
+            let data = try JSONSerialization.data(withJSONObject:["name":name,"playback":self.playbackMode,"files":files,"roots":roots])
             try p.run()
             process = p
             status = "Iniciando…"

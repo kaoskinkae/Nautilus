@@ -31,19 +31,26 @@ struct BufferGauge: View {
                     }
                 }.animation(.easeInOut(duration:0.23),value:level)
             }.frame(height:7)
-        }.help("Lectura anticipada en el Mac · 16 MiB por flujo. Se muestra la cola menos llena.")
+        }.help("Lectura anticipada en el Mac · 4–32 MiB por flujo. Se muestra la cola menos llena.")
     }
 }
 
 struct PlaybackSettings: View {
     @ObservedObject var library:Library
+    @AppStorage("playbackMode") var mode = "auto"
     var body: some View {
-        VStack(alignment:.leading,spacing:12) {
+        VStack(alignment:.leading,spacing:8) {
+
             Label("Reproducción",systemImage:"play.circle").font(.headline)
-            Text("El Mac prepara hasta 16 MiB por transmisión y evita el reposo mientras envía vídeo. La pantalla puede apagarse.").font(.callout).foregroundStyle(.secondary)
+            Text("Búfer adaptativo de 4 a 32 MiB según el ritmo de envío.").font(.callout).foregroundStyle(.secondary)
+            Picker("Transcodificación",selection:$mode) {
+                Text("Directa").tag("direct")
+                Text("Automática").tag("auto")
+                Text("Forzar").tag("force")
+            }.pickerStyle(.segmented).onChange(of:mode) { _ in library.scan() }
+            Text(mode == "direct" ? "Envía el archivo original sin convertirlo." : (mode == "auto" ? "Convierte AVI y WebM al reproducirlos. " : "Convierte todos los vídeos al reproducirlos. ") + "H.264 y AAC en directo, sin avance rápido. Actualiza el catálogo del reproductor.").font(.caption).fixedSize(horizontal:false,vertical:true)
             Divider()
-            Label("Compatibilidad con AVI y otros formatos",systemImage:"film").font(.headline)
-            Text("Crea una copia MP4 con vídeo H.264 y audio AAC junto al original. Espera a que termine antes de abrirla en el televisor.").font(.callout).fixedSize(horizontal:false,vertical:true)
+            Text("Para poder adelantar, guarda una copia MP4 junto al original.").font(.callout)
             HStack {
                 if library.converter != nil {
                     ProgressView().controlSize(.small)
@@ -59,6 +66,7 @@ struct PlaybackSettings: View {
 }
 
 extension Library {
+    var playbackMode: String { UserDefaults.standard.string(forKey:"playbackMode") ?? "auto" }
     func convert() {
         let dialog = NSOpenPanel()
         dialog.allowedContentTypes = videoFormats.compactMap { UTType(filenameExtension:$0) }

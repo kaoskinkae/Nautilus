@@ -36,13 +36,17 @@ func bounds(_ range: String, _ size: Int64) -> (Int64, Int64)? {
   return (start, min(size - 1, end))
 }
 
-// Four read-ahead queues, each limited to 64 blocks of 256 KiB.
 let pool = DispatchSemaphore(value: 4)
 final class Stream {
   let lock = NSCondition()
   var blocks = [Data]()
+  var first = 0, queued = 0
+  var window = ReadAhead()
   var finished = false, cancelled = false
-  func run(_ fd: Int32, _ file: FileHandle, _ length: Int64, _ report: (Int) -> Void) {
+  func run(
+    _ fd: Int32, _ file: FileHandle, _ length: Int64, cancel: () -> Void = {},
+    _ report: (Int) -> Void
+  ) {
     let chunk = 256 * 1024
     guard length > chunk, pool.wait(timeout: .now()) == .success else {
       var left = length
@@ -62,7 +66,7 @@ final class Stream {
       var left = length
       while left > 0 {
         lock.lock()
-        while blocks.count == 64 && !cancelled { lock.wait() }
+        while queued >= window.limit * chunk && !cancelled { lock.wait() }
         let stop = cancelled
         lock.unlock()
         guard !stop, let data = try? file.read(upToCount: min(chunk, Int(left))), !data.isEmpty
@@ -70,6 +74,7 @@ final class Stream {
         left -= Int64(data.count)
         lock.lock()
         blocks.append(data)
+        queued += data.count
         lock.signal()
         lock.unlock()
       }
@@ -79,19 +84,32 @@ final class Stream {
       cancelled = true
       lock.broadcast()
       lock.unlock()
+      cancel()
       reader.wait()
       pool.signal()
     }
     var next = 0.0
+    var starved = false
     while true {
       lock.lock()
-      while blocks.isEmpty && !finished { lock.wait() }
-      guard !blocks.isEmpty else {
+      while queued == 0 && !finished {
+        let began = ProcessInfo.processInfo.systemUptime
+        lock.wait()
+        if ProcessInfo.processInfo.systemUptime - began > 0.05 { starved = true }
+      }
+      guard queued > 0 else {
         lock.unlock()
         return
       }
-      let data = blocks.removeFirst()
-      let level = blocks.count * 100 / 64
+      let data = blocks[first]
+      blocks[first] = Data()
+      first += 1
+      if first >= 128 && first * 2 >= blocks.count {
+        blocks.removeFirst(first)
+        first = 0
+      }
+      queued -= data.count
+      let level = min(100, queued * 100 / (window.limit * chunk))
       lock.signal()
       lock.unlock()
       let now = ProcessInfo.processInfo.systemUptime
@@ -100,6 +118,14 @@ final class Stream {
         next = now + 0.25
       }
       if !sendAll(fd, data) { return }
+      lock.lock()
+      let last = window.sampled
+      window.record(data.count, now: ProcessInfo.processInfo.systemUptime, starved: starved)
+      if last != window.sampled {
+        starved = false
+        lock.signal()
+      }
+      lock.unlock()
     }
   }
 }
@@ -172,7 +198,13 @@ func handle(_ fd: Int32, _ host: String) {
   guard parts.count == 2 else { return fail() }
   let id = (String(parts[1]) as NSString).deletingPathExtension
   guard let node = catalog.nodes[id] else { return fail() }
+  if path == "/live/" + id + ".ts", let file = node.file, safe(file),
+    compatibleStream(file, catalog.mode)
+  {
+    return live(fd, file, verb == "HEAD", event)
+  }
   let video = path == "/video/" + id
+
   let ext = (path as NSString).pathExtension
   guard
     let file = video

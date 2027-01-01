@@ -51,6 +51,7 @@ func scpd(_ key: String) -> String {
     "<scpd xmlns=\"urn:schemas-upnp-org:service-1-0\"><specVersion><major>1</major><minor>0</minor></specVersion><actionList>\(list)</actionList><serviceStateTable>\(table)</serviceStateTable></scpd>"
 }
 struct Config: Decodable {
+  let playback: String?
   let name: String?
   let roots: [String: String]
   let files: [String: [String]]
@@ -73,7 +74,7 @@ struct Node: Equatable {
     let p = (file as NSString).deletingPathExtension + "." + ext
     return safe(p) ? p : nil
   }
-  func xml(_ id: String) -> String {
+  func xml(_ id: String, mode: String) -> String {
     var tag = "container"
     var type = "container.storageFolder"
     var res = ""
@@ -86,6 +87,9 @@ struct Node: Equatable {
       type = format.hasPrefix("audio") ? "item.audioItem.musicTrack" : "item.videoItem"
       res =
         "<res protocolInfo=\"http-get:*:\(format):*\" size=\"\(size)\">\(base)/video/\(id)</res>"
+      if compatibleStream(file, mode) {
+        res = "<res protocolInfo=\"http-get:*:video/mp2t:*\">\(base)/live/\(id).ts</res>" + res
+      }
       for (ext, m) in subtitles where caption(ext) != nil {
         let url = "\(base)/subtitles/\(id).\(ext)"
         res +=
@@ -99,6 +103,7 @@ struct Node: Equatable {
   }
 }
 struct Catalog {
+  var mode = "auto"
   var nodes = [String: Node]()
   var ids = [String: String]()
   var revision: UInt32 = 0
@@ -131,7 +136,8 @@ struct Catalog {
         }
       }
     }
-    if nodes != next {
+    if nodes != next || mode != (config.playback ?? "auto") {
+      mode = config.playback ?? "auto"
       revision &+= 1
       nodes = next
     }
@@ -154,7 +160,7 @@ struct Catalog {
       let ids = arg("BrowseFlag") == "BrowseMetadata" ? [id] : node.children
       let page = ids.dropFirst(min(offset, ids.count)).prefix(
         count == 0 ? ids.count : min(count, ids.count))
-      let items = page.compactMap { nodes[$0]?.xml($0) }.joined()
+      let items = page.compactMap { nodes[$0]?.xml($0, mode: mode) }.joined()
       let xml =
         "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:sec=\"http://www.sec.co.kr/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">\(items)</DIDL-Lite>"
       values = [
