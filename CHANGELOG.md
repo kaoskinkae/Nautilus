@@ -1,3 +1,12 @@
+# Nautilus 0.4.7 — Intel
+
+- **Búfer adaptativo**. Nautilus usa el tamaño y la duración de cada película para ajustar la reserva de lectura entre 16 y 32 MiB por reproducción. Si falta la duración, se guía por la velocidad observada. Al convertir vídeo tiene en cuenta el límite del codificador.
+- **Recuperación de red**. El servidor espera durante los cortes y vuelve a anunciarse al recuperar la red. Si cambia la dirección IP de forma estable, el supervisor reinicia el motor.
+
+Si el reproductor pierde la conexión, puede ser necesario volver a abrir la película.
+
+Mac Intel · macOS 13 o posterior · Actualización firmada con Sparkle · Aplicación con firma local sin notarización.
+
 # Nautilus 0.4.6 — Intel
 
 - **Equipos → Datos** muestra un dispositivo por pantalla cuando hay varios reproduciendo. Las flechas permiten cambiar de equipo y el botón de cuadrícula recupera la vista conjunta. Con un solo equipo se ocultan las flechas.

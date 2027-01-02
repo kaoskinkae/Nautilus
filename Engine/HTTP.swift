@@ -134,7 +134,7 @@ final class Stream {
     // Build a short reserve without delaying startup indefinitely on slow disks.
     let warmup = Date().addingTimeInterval(0.45)
     lock.lock()
-    while !finished && queued < min(length, 1024 * 1024) {
+    while !finished && queued < min(length, Int64(window.warmupBytes)) {
       if !lock.wait(until: warmup) { break }
     }
     lock.unlock()
@@ -317,6 +317,9 @@ func handle(_ fd: Int32, _ host: String) {
   defer { event("end") }
   event("route", "Directa" + (start > 0 ? " · byte " + String(start) : ""))
   let transfer = Stream()
+  if video {
+    transfer.window.configure(size: size, duration: catalog.durations[file].flatMap(seconds))
+  }
   transfer.journal = journal
   defer {
     let complete = transfer.sent == count

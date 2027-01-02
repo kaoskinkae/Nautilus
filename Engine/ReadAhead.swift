@@ -3,6 +3,22 @@ import Foundation
 // Hold about four seconds of recent throughput. Grow faster after a reader stall.
 struct ReadAhead {
   var limit = 96
+  private var floorBlocks = 64
+  private(set) var warmupBytes = 1 << 20
+
+  // Use the entire movie, even when the player asks for a small byte range.
+  mutating func configure(size: Int64, duration: Double?) {
+    guard size > 0, let duration, duration.isFinite, duration > 0 else { return }
+    configure(bytesPerSecond: Double(size) / duration)
+  }
+
+  mutating func configure(bytesPerSecond rate: Double) {
+    guard rate.isFinite, rate > 0 else { return }
+    let bounded = min(rate, 4 * 1024 * 1024)
+    floorBlocks = max(64, min(128, Int(ceil(bounded * 16 / 262144))))
+    limit = floorBlocks
+    warmupBytes = max(1 << 20, Int(bounded))
+  }
   var bytes = 0
   var sampled = ProcessInfo.processInfo.systemUptime
   var rate = 0.0
@@ -29,7 +45,7 @@ struct ReadAhead {
     rate = rate == 0 ? current : 0.7 * rate + 0.3 * current
     // Keep an extra reserve during bursts and decay slowly after starvation.
     reserve = starved ? min(64, reserve + 16) : max(0, reserve - 2)
-    let target = max(64, Int(ceil(rate * (4 + 4 * variation) / 262144)))
+    let target = max(floorBlocks, Int(ceil(rate * (4 + 4 * variation) / 262144)))
     peak = max(current, peak * 0.85)
     if let queued, let previousQueue {
       let loss = Double(max(0, previousQueue - queued)) / elapsed

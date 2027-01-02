@@ -1,5 +1,27 @@
 import Foundation
 
+struct LinkWatch {
+  enum Action { case online, wait, rejoin, rebind }
+  private var offline = false
+  private var candidate = ""
+  private var samples = 0
+
+  mutating func check(_ current: (String, UInt32)?, original: (String, UInt32)) -> Action {
+    if let current, current == original {
+      samples = 0
+      defer { offline = false }
+      return offline ? .rejoin : .online
+    }
+    offline = true
+    guard let current else { samples = 0; return .wait }
+    let key = current.0 + "/" + String(current.1)
+    samples = candidate == key ? samples + 1 : 1
+    candidate = key
+    // Only rebind through the supervisor after the new address settles.
+    return samples >= 3 ? .rebind : .wait
+  }
+}
+
 // A missing multicast echo is meaningful only on networks that previously
 // returned our own announcements. It must never terminate a video stream.
 struct DiscoveryWatch {
@@ -32,6 +54,7 @@ struct DiscoveryWatch {
     return false
   }
   mutating func resumed() {
+    failures = 0
     misses = 0
     awaitingEcho = false
     retryAt = 0

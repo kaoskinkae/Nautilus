@@ -2,15 +2,15 @@
 
 [🇬🇧 English](README.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇩🇪 Deutsch](README.de.md) · [🇮🇹 Italiano](README.it.md) · [🇵🇹 Português](README.pt.md) · **🇷🇺 Русский** · [🇨🇳 简体中文](README.zh-Hans.md)
 
-# Nautilus 0.4.6
+# Nautilus 0.4.7
 
 Смотрите фильмы и сериалы с Mac на телевизоре или телефоне через DLNA.
 
 **Стабильная версия** · Mac Intel · macOS 13+
 
-[![Nautilus 0.4.6 · Mac Intel · Стабильная версия](Screenshots/Download-ru.svg)](https://github.com/kaoskinkae/Nautilus/releases/download/v0.4.6/Nautilus-0.4.6-Swift-Intel.zip)
+[![Nautilus 0.4.7 · Mac Intel · Стабильная версия](Screenshots/Download-ru.svg)](https://github.com/kaoskinkae/Nautilus/releases/download/v0.4.7/Nautilus-0.4.7-Swift-Intel.zip)
 
-[Xcode](https://github.com/kaoskinkae/Nautilus/archive/refs/tags/v0.4.6.zip) · [История изменений](CHANGELOG.md) · [Сообщить об ошибке](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
+[Xcode](https://github.com/kaoskinkae/Nautilus/archive/refs/tags/v0.4.7.zip) · [История изменений](CHANGELOG.md) · [Сообщить об ошибке](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
 
 **Исходный код** · macOS 13+ · Swift 5.9+ · FFmpeg
 

@@ -153,6 +153,10 @@ if testing {
     while true {
       try? await Task.sleep(nanoseconds:30_000_000_000)
       if daemon && control.paused { failures = 0; continue }
+      guard let current = localNetwork(), current == network else {
+        failures = 0
+        continue
+      }
       let reply = await readXML(base + "/device.xml",host:ip)
       if reply?.localName == "root" { failures = 0; continue }
       if daemon && control.paused { failures = 0; continue }
@@ -161,18 +165,7 @@ if testing {
       if failures >= 3 { activeHTTP.restartIfIdle() }
     }
   }
-  DispatchQueue.global(qos: .utility).async {
-    var misses = 0
-    while true {
-      sleep(10)
-      if let current = localNetwork(), current.0 == ip && current.1 == mask {
-        misses = 0
-      } else {
-        misses += 1
-        if misses >= 2 { exit(1) }
-      }
-    }
-  }
+
 }
 
 if daemon { Service.supervise() }

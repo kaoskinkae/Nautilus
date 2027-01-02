@@ -132,6 +132,13 @@ func live(
       : (hardware ? "VideoToolbox" : "CPU") + (limited ? " · hasta 720p" : " · H.264")
     activity("route", route + (wide ? " · 16:9" : "") + (seek == nil ? "" : " · salto a \(Int(start)) s"))
     let transfer = Stream()
+    if plan == "copy" {
+      let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size]) as? NSNumber
+      transfer.window.configure(size: size?.int64Value ?? 0, duration: info.duration)
+    } else {
+      // Encoder ceiling plus audio and MPEG-TS overhead.
+      transfer.window.configure(bytesPerSecond: (limited ? 3_500_000 : 6_000_000) * 1.15 / 8)
+    }
     transfer.journal = journal
     transfer.run(fd, input, Int64.max, cancel: stop) { level, rate, status in
       activity("buffer", String(level))
