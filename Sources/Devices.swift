@@ -5,9 +5,12 @@ struct MediaDevice: Decodable {
     var identifier: String? = nil
     let friendlyName, manufacturer, modelName, modelDescription, server: String?
     func identity(_ agent: String, _ t: [String]) -> (String,String) {
-        let info = [modelName,modelDescription,friendlyName,server,agent].compactMap{$0}.joined(separator:" ").lowercased()
+        let info = [manufacturer,modelName,modelDescription,friendlyName,server,agent].compactMap{$0}.joined(separator:" ").lowercased()
         func has(_ tokens:[String]) -> Bool { tokens.contains { info.contains($0) } }
         if has(["appletv","apple tv","tvos"]) { return ("appletv","Apple TV") }
+        if has(["webos","netcast","qned","lg oled","lg smart tv","lg tv"]) { return ("tv","LG TV") }
+        if has(["bravia"]) { return ("tv","Sony BRAVIA") }
+        if has(["tizen tv","samsung tv","samsung smart tv"]) { return ("tv","Samsung TV") }
         if has(["android tv","androidtv","google tv","googletv","bravia","webos","smarttv","smart-tv","smart tv","hbbtv","netcast","tizen tv","[tv]"]) || info.range(of:"\\btv\\b",options:.regularExpression) != nil {
             return ("tv",has(["android","google tv"]) ? "Android TV" : "TV")
         }

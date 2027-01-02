@@ -4,6 +4,7 @@ struct VideoCheck: Codable {
   let modified: Date
   let size: Int64
   var duration: String? = nil
+  var analysisVersion: Int? = nil
   let result: String
   let details: String
   var warning: Bool { result != "Sin errores de lectura" }
@@ -15,7 +16,7 @@ struct VideoCheck: Codable {
       ]), info.isRegularFile == true, info.isSymbolicLink == false,
       let date = info.contentModificationDate, let size = info.fileSize
     else { return nil }
-    if !full, let previous, previous.duration != nil, previous.modified == date,
+    if !full, let previous, previous.analysisVersion == 2, previous.duration != nil, previous.modified == date,
       previous.size == size
     {
       return previous
@@ -37,9 +38,10 @@ struct VideoCheck: Codable {
       if task.isRunning { task.terminate() }
     }
     var duration = ""
-    var summary = Data()
+
     var pending = ""
-    var codecs = [String]()
+    var video: String?
+    var audio: String?
     var errors = false
     while true {
       let data = log.fileHandleForReading.availableData
@@ -54,11 +56,13 @@ struct VideoCheck: Codable {
             duration = value
           }
         }
-        if line.contains("Stream #0:"), let field = line.components(separatedBy: ": ").last,
-          line.contains("Video:") || line.contains("Audio:")
-        {
-          let codec = String(field.prefix(while: { $0 != " " && $0 != "," }))
-          if !codecs.contains(codec) && codecs.count < 4 { codecs.append(codec) }
+        if line.contains("Stream #0:") {
+          for kind in ["Video: ", "Audio: "] {
+            guard let start = line.range(of:kind) else { continue }
+            let codec = String(line[start.upperBound...].prefix { $0 != " " && $0 != "," })
+            if kind == "Video: " && video == nil { video = codec }
+            if kind == "Audio: " && audio == nil { audio = codec }
+          }
         }
         if line.hasPrefix("[")
           && ["invalid", "corrupt", "error", "truncat", "premature", "failed"].contains(
@@ -66,27 +70,29 @@ struct VideoCheck: Codable {
         {
           errors = true
         }
-        if summary.count < 8192 { summary.append(contentsOf: line.utf8) }
+
       }
     }
     task.waitUntilExit()
     let ext = url.pathExtension.lowercased()
     let label: String
     if task.terminationReason == .uncaughtSignal { return nil }
-    if task.terminationStatus != 0 || !String(decoding: summary, as: UTF8.self).contains("Video:") {
+    if task.terminationStatus != 0 || video == nil {
       label = "No se pudo leer el vídeo"
     } else if errors {
       label = "Errores de lectura · posibles cortes"
     } else if ["avi", "webm"].contains(ext)
-      || !["h264", "hevc", "mpeg2video"].contains(codecs.first ?? "")
+      || !["h264", "hevc", "mpeg2video"].contains(video ?? "")
     {
-      label = "Puede requerir conversión en LG"
+      label = "LG · Revisar contenedor o convertir vídeo"
+    } else if let audio, !["aac","ac3","mp3"].contains(audio) {
+      label = "LG · Comprobar audio o convertir a AAC"
     } else {
       label = "Sin errores de lectura"
     }
     return VideoCheck(
-      modified: date, size: Int64(size), duration: duration, result: label,
-      details: ([ext.uppercased()] + codecs).joined(separator: " · "))
+      modified: date, size: Int64(size), duration: duration, analysisVersion: 2, result: label,
+      details: [ext.uppercased(),video,audio].compactMap { $0 }.joined(separator: " · "))
   }
 }
 
@@ -163,7 +169,7 @@ struct ReviewSheet: View {
               )
               .foregroundStyle(
                 hidden || check == nil
-                  ? Color.secondary : check!.warning ? Color.orange : Color.green)
+                  ? Color.secondary : check!.result.contains("lectura ·") || check!.result.hasPrefix("No se") ? Color.red : check!.warning ? Color.orange : Color.green)
               VStack(alignment: .leading) {
                 Text((path as NSString).lastPathComponent).lineLimit(1).truncationMode(.middle)
                   .help(path)

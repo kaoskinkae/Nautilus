@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 let group = "239.255.255.250"
-let server = "macOS/13 UPnP/1.0 Nautilus/0.4.2"
+let server = "macOS/13 UPnP/1.0 Nautilus/0.4.3"
 let device = "urn:schemas-upnp-org:device:MediaServer:1"
 let renderer = "urn:schemas-upnp-org:device:MediaRenderer:1"
 let uid: String = {
@@ -78,6 +78,20 @@ func listenHTTP(_ port: UInt16) -> (Int32, UInt16)? {
   }
   return (fd, a.sin_port.bigEndian)
 }
+final class HTTPActivity {
+  private let lock = NSLock()
+  private var count = 0
+  func enter() { lock.lock(); count += 1; lock.unlock() }
+  func leave() { lock.lock(); count -= 1; lock.unlock() }
+  func restartIfIdle() {
+    lock.lock()
+    defer { lock.unlock() }
+    guard count == 0, !(daemon && control.paused) else { return }
+    NSLog("Nautilus: HTTP no responde. Reinicio del motor.")
+    exit(1)
+  }
+}
+let activeHTTP = HTTPActivity()
 func acceptHTTP(_ fd: Int32) {
   let slots = DispatchSemaphore(value: 32)
   // launchd reloads the replacement engine only after HTTP requests have drained.
@@ -112,8 +126,9 @@ func acceptHTTP(_ fd: Int32) {
       continue
     }
     let host = String(cString: inet_ntoa(a.sin_addr))
+    activeHTTP.enter()
     DispatchQueue.global().async {
-      defer { slots.signal() }
+      defer { activeHTTP.leave(); slots.signal() }
       handle(client, host)
     }
   }

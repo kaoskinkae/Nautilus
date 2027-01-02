@@ -1,3 +1,16 @@
+# Nautilus 0.4.3 — Intel
+
+- El búfer del servidor adapta su reserva a las fluctuaciones de velocidad y las esperas de lectura, entre 16 y 32 MiB.
+- Carpetas distingue errores de lectura de posibles incompatibilidades de vídeo, contenedor o audio en LG.
+- El motor comprueba HTTP cada 30 segundos. Tras tres fallos consecutivos, solicita el reinicio cuando no hay peticiones activas y respeta la pausa manual.
+- Equipos identifica más familias de televisores y muestra el número de modelo cuando lo comunica el dispositivo.
+
+La reanudación sigue a cargo del televisor. Las pruebas locales no sustituyen una prueba de reproducción en cada modelo.
+
+Si usas la primera compilación de 0.4.2 (13), sustituye la aplicación manualmente una vez. La compilación corregida (14) puede detectar esta actualización desde Presentación. Si el servicio de sistema sigue ejecutando un motor anterior a 0.4.2, reinicia el Mac al terminar la reproducción.
+
+Mac Intel · macOS 13 o posterior · Actualización firmada con Sparkle · Aplicación con firma local sin notarización.
+
 # Nautilus 0.4.2 — Intel
 
 - Revisión de la misma versión. Se corrige el inicio de Sparkle, se verifica el ZIP antes de extraerlo y se muestra el resultado de la comprobación manual. Quienes instalaron la primera 0.4.2 deben sustituirla manualmente una vez.

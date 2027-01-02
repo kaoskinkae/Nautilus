@@ -62,7 +62,10 @@ func devices() async {
             node.elements(forName: key).first?.stringValue.map { String($0.prefix(80)) }
           }
           peer.friendlyName = field("friendlyName")
-          peer.modelName = field("modelName")
+          let model = field("modelName") ?? ""
+          let number = field("modelNumber") ?? ""
+          peer.modelName = !number.isEmpty && !model.localizedCaseInsensitiveContains(number)
+            ? [model,number].filter { !$0.isEmpty }.joined(separator:" ") : model
           peer.manufacturer = field("manufacturer")
           peer.modelDescription = field("modelDescription")
         }
@@ -143,6 +146,20 @@ if testing {
   emit(base)
 } else {
   DispatchQueue.global().async { advertise() }
+  // Watch the HTTP listener independently of SSDP multicast loopback.
+  Task.detached(priority:.background) {
+    var failures = 0
+    while true {
+      try? await Task.sleep(nanoseconds:30_000_000_000)
+      if daemon && control.paused { failures = 0; continue }
+      let reply = await readXML(base + "/device.xml",host:ip)
+      if reply?.localName == "root" { failures = 0; continue }
+      if daemon && control.paused { failures = 0; continue }
+      failures += 1
+      emit("diagnostic\t-\tHTTP sin respuesta · " + String(failures) + "/3")
+      if failures >= 3 { activeHTTP.restartIfIdle() }
+    }
+  }
   DispatchQueue.global(qos: .utility).async {
     var misses = 0
     while true {
