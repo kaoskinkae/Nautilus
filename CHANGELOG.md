@@ -1,3 +1,11 @@
+# Nautilus 0.4.8 — Intel
+
+- **Búfer por televisor**. Nautilus recuerda localmente si se vacía la cola de envío durante reproducciones largas y ajusta la reserva inicial de cada televisor reconocido. El perfil depende de la dirección IP y del reproductor.
+- **Audio en español**. En los vídeos procesados por el servidor, incluido el perfil LG, se prioriza el audio etiquetado en español. En reproducción directa el dispositivo sigue eligiendo la pista.
+- **Carpetas**. El catálogo se actualiza al añadir, renombrar o retirar archivos, también en subcarpetas y con el servicio sin sesión. Se mantiene la revisión periódica. Algunos televisores necesitan volver a abrir la carpeta para ver los cambios.
+
+Mac Intel · macOS 13 o posterior · Actualización firmada con Sparkle · Aplicación con firma local sin notarización.
+
 # Nautilus 0.4.7 — Intel
 
 - **Búfer adaptativo**. Nautilus usa el tamaño y la duración de cada película para ajustar la reserva de lectura entre 16 y 32 MiB por reproducción. Si falta la duración, se guía por la velocidad observada. Al convertir vídeo tiene en cuenta el límite del codificador.

@@ -154,6 +154,13 @@ if [ -x "$ff" ]; then
   echo 'OK: encoder released after disconnect'
 
   echo 'OK: Auto AVI/WebM, H.264/AAC, direct and forced MP4'
+  "$ff" -v error -i "$tmp/demo.mp4" -f lavfi -i anullsrc=r=32000 -f lavfi -i anullsrc=r=48000 -t 2 -map 0:v -map 1:a -map 2:a -metadata:s:a:0 language=eng -metadata:s:a:1 language=spa -c:v copy -c:a aac "$tmp/dual.mkv"
+  echo "{\"playback\":\"compatible\",\"roots\":{\"$tmp\":\"Películas\"},\"files\":{\"Películas\":[\"$tmp/dual.mkv\"]}}" >&3
+  sleep .3
+  route=$(AGENT="LG webOS" browse 1000000000 | grep -Eo 'wide/[0-9]+.ts' | head -1)
+  get "$route" >"$tmp/spanish.ts"
+  "$ff" -hide_banner -i "$tmp/spanish.ts" 2>&1 | grep -q '(spa).*Audio:.*48000 Hz'
+  echo 'OK: LG Spanish second track selected over default English'
 fi
 
 mkdir -p "$tmp/Peliculas" "$tmp/aMule Downloads"

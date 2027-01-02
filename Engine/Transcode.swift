@@ -15,7 +15,7 @@ private let baseHeader =
 func live(
   _ fd: Int32, _ path: String, _ headOnly: Bool, _ headers: [String: String], _ mode: String,
   _ journal: Journal?,
-  _ activity: @escaping (String, String?) -> Void, wide: Bool = false
+  _ activity: @escaping (String, String?) -> Void, tv: String?, wide: Bool = false
 ) {
   func respondError(_ status: String) {
     journal?.finish(0,status,error:true)
@@ -72,7 +72,7 @@ func live(
     let dimensions = limited || (wide && (info.dimensions?.1 ?? 1080) <= 720) ? (1280, 720) : (1920, 1080)
     var args = inputRestrictions + ["-v", "error"]
     if start > 0 { args += ["-ss", String(start)] }
-    args += ["-i", path, "-map", "0:v:0", "-map", "0:a:0?"]
+    args += ["-i", path, "-map", "0:v:0", "-map", "0:a:\(info.audioIndex)?"]
     if seek?.end != nil { args += ["-t", String(end - start)] }
     if plan == "copy" {
       args += ["-c:v", "copy", "-bsf:v", "h264_mp4toannexb"]
@@ -91,6 +91,7 @@ func live(
       ]
     }
     args += copyAudio ? ["-c:a", "copy"] : ["-c:a", "aac", "-ac", "2", "-b:a", "160k"]
+    if info.spanish { args += ["-metadata:s:a:0", "language=spa"] }
     child.arguments = args + ["-f", "mpegts", "pipe:1"]
     do { try child.run() } catch { return respondError("503 Service Unavailable") }
     func stop() {
@@ -139,6 +140,7 @@ func live(
       // Encoder ceiling plus audio and MPEG-TS overhead.
       transfer.window.configure(bytesPerSecond: (limited ? 3_500_000 : 6_000_000) * 1.15 / 8)
     }
+    transfer.tvProfile = tv
     transfer.journal = journal
     transfer.run(fd, input, Int64.max, cancel: stop) { level, rate, status in
       activity("buffer", String(level))

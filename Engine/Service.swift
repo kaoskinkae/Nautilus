@@ -1,4 +1,5 @@
 import Foundation
+import History
 
 // Local control channel. The system job runs as the owner of the media, never root.
 enum Service {
@@ -146,24 +147,26 @@ final class Supervisor {
         options: [.idleSystemSleepDisabled, .background], reason: "Nautilus DLNA")
     }
   }
+  private let folderWatch = FolderWatch()
+  private func scanIfDetached() {
+    lock.lock()
+    let detached = peer < 0 && !stopped
+    lock.unlock()
+    guard detached else { return }
+    settings = Service.rescan(settings)
+    if let data = try? JSONSerialization.data(withJSONObject: settings) { update(data) }
+  }
   func start() {
     awake()
     let t = DispatchSource.makeTimerSource(queue: queue)
-    t.setEventHandler { [self] in
-      guard !paused else { return }
-      lock.lock()
-      let detached = peer < 0
-      lock.unlock()
-      if detached {
-        settings = Service.rescan(settings)
-        if let data = try? JSONSerialization.data(withJSONObject: settings) { update(data) }
-      }
-    }
+    t.setEventHandler { [weak self] in self?.scanIfDetached() }
     timer = t
     schedule()
     t.resume()
   }
   func schedule() {
+    let roots = settings["roots"] as? [String:String] ?? [:]
+    folderWatch.observe(Set(roots.keys), queue: queue) { [weak self] in self?.scanIfDetached() }
     let interval = max(1, min(525600, settings["minutes"] as? Int ?? 5)) * 60
     timer?.schedule(deadline: .now() + Double(interval), repeating: .seconds(interval))
   }

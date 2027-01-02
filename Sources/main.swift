@@ -144,7 +144,15 @@ class Library: ObservableObject {
     var startAfterScan = false
     var revision = 0
 
+    private let folderWatch = FolderWatch()
+    private var scanAgain = false
+
     func scan() {
+        scanAgain = false
+        folderWatch.observe(Set(roots.keys), queue: .main) { [weak self] in
+            guard let self else { return }
+            if self.scanning { self.scanAgain = true } else { self.scan() }
+        }
         timer?.invalidate()
         nextScan = nil
         revision += 1
@@ -175,6 +183,7 @@ class Library: ObservableObject {
                 self.refreshCatalog()
                 self.review()
                 self.scanning = false
+                if self.scanAgain { self.scan(); return }
                 self.schedule()
                 if self.startAfterScan {
                     self.startAfterScan = false

@@ -29,6 +29,13 @@ struct ReadAhead {
   private var slowRead = 0.0
   private var peak = 0.0
 
+  mutating func applyReserve(_ blocks: Int) {
+    guard blocks > 0 else { return }
+    floorBlocks = min(128, floorBlocks + min(64, blocks))
+    limit = max(limit, floorBlocks)
+    warmupBytes = min(4 << 20, warmupBytes + min(64, blocks) * 32768)
+  }
+
   // Exclude time spent waiting for a full queue to drain.
   mutating func readCompleted(in seconds: Double) {
     slowRead = max(slowRead, min(5, seconds))

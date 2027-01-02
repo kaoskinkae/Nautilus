@@ -52,6 +52,25 @@ let inputRestrictions = [
 private let probeCache = NSCache<NSString, MediaInfo>()
 final class MediaInfo {
   var video = "", audio = ""
+  private var tracks = 0
+  private var score = -1
+  private(set) var audioIndex = 0
+  private(set) var spanish = false
+
+  func considerAudio(_ line: String) {
+    guard let marker = line.range(of: "Audio: ") else { return }
+    defer { tracks += 1 }
+    let prefix = line[..<marker.lowerBound].lowercased()
+    let matched = prefix.range(of: #"\((spa|esp|es|castellano|español|spanish)([-_][a-z0-9]+)?\)"#, options: .regularExpression) != nil
+    let lower = line.lowercased()
+    let alternate = lower.contains("(comment") || lower.contains("(visual impaired)") || lower.contains("(descriptions)")
+    let rank = matched ? (alternate ? 1 : 3) + (lower.contains("(default)") ? 1 : 0) : 0
+    guard rank > score else { return }
+    score = rank
+    audio = line
+    audioIndex = tracks
+    spanish = matched
+  }
   var duration: Double?
   static func read(_ path: String) -> MediaInfo {
     let info = MediaInfo()
@@ -84,7 +103,7 @@ final class MediaInfo {
       }
       guard line.trimmingCharacters(in: .whitespaces).hasPrefix("Stream #0:") else { continue }
       if info.video.isEmpty, line.contains("Video: ") { info.video = line }
-      if info.audio.isEmpty, line.contains("Audio: ") { info.audio = line }
+      info.considerAudio(line)
     }
     if !info.video.isEmpty {
       probeCache.countLimit = 512

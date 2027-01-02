@@ -46,6 +46,7 @@ final class Stream {
   var disconnected = false
   var journal: Journal?
   var window = ReadAhead()
+  var tvProfile: String?
   var finished = false, cancelled = false
   func run(
     _ fd: Int32, _ file: FileHandle, _ length: Int64, cancel: () -> Void = {},
@@ -60,6 +61,15 @@ final class Stream {
         left -= Int64(data.count)
       }
       return
+    }
+    let beganSending = ProcessInfo.processInfo.systemUptime
+    var shortages = 0
+    if let tvProfile { window.applyReserve(TVReserve.blocks(tvProfile)) }
+    defer {
+      if let tvProfile {
+        TVReserve.observe(tvProfile, shortages: shortages,
+          elapsed: ProcessInfo.processInfo.systemUptime - beganSending, sent: sent)
+      }
     }
     let reader = DispatchGroup()
     DispatchQueue.global(qos: .utility).async(group: reader) { [self] in
@@ -144,7 +154,9 @@ final class Stream {
       while queued == 0 && !finished {
         let began = ProcessInfo.processInfo.systemUptime
         lock.wait()
-        if ProcessInfo.processInfo.systemUptime - began > 0.05 { starved = true }
+        let delay = ProcessInfo.processInfo.systemUptime - began
+        if delay > 0.05 { starved = true }
+        if delay > 0.25 && sent > 0 && queued > 0 { shortages += 1 }
       }
       guard queued > 0 else {
         lock.unlock()
@@ -264,14 +276,16 @@ func handle(_ fd: Int32, _ host: String) {
   if !testing, verb == "GET", let file = node.file, ["live","video","wide"].contains(String(parts[0])) {
     journal = Journal(host:host,agent:agent,file:file)
   }
+  let tv = testing || verb != "GET" ? nil :
+    TVReserve.profile(host: host, agent: agent, wide: parts[0] == "wide")
   if path == "/wide/" + id + ".ts", let file = node.file, safe(file),
     compatibleStream(file, "compatible") {
-    return live(fd, file, verb == "HEAD", h, catalog.playback(host), journal, event, wide: true)
+    return live(fd, file, verb == "HEAD", h, catalog.playback(host), journal, event, tv: tv, wide: true)
   }
   if path == "/live/" + id + ".ts", let file = node.file, safe(file),
     compatibleStream(file, catalog.playback(host))
   {
-    return live(fd, file, verb == "HEAD", h, catalog.playback(host), journal, event)
+    return live(fd, file, verb == "HEAD", h, catalog.playback(host), journal, event, tv: tv)
   }
   let suffix = ((node.file ?? "") as NSString).pathExtension.lowercased()
   let video = path == "/video/" + id || path == "/video/" + id + "." + suffix
@@ -318,6 +332,7 @@ func handle(_ fd: Int32, _ host: String) {
   event("route", "Directa" + (start > 0 ? " · byte " + String(start) : ""))
   let transfer = Stream()
   if video {
+    transfer.tvProfile = tv
     transfer.window.configure(size: size, duration: catalog.durations[file].flatMap(seconds))
   }
   transfer.journal = journal
