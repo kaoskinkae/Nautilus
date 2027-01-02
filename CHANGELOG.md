@@ -1,5 +1,7 @@
 # Nautilus 0.4.2 — Intel
 
+- Revisión de la misma versión. Se corrige el inicio de Sparkle, se verifica el ZIP antes de extraerlo y se muestra el resultado de la comprobación manual. Quienes instalaron la primera 0.4.2 deben sustituirla manualmente una vez.
+
 ## Actualizaciones automáticas con Sparkle
 
 - Búsqueda diaria de versiones estables con Nautilus abierto, también con la ventana oculta.

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct Introduction: View {
+    @ObservedObject private var updates = Updates.shared
     @ObservedObject var library: Library
     @State private var diving = false
     @AppStorage("introLanguage") private var language = Locale.preferredLanguages.first.map { String($0.prefix(2)) } ?? "es"
@@ -58,7 +59,7 @@ struct Introduction: View {
             }
             Spacer()
             HStack {
-                Button { Updates.shared.check() } label: {
+                Button { updates.check() } label: {
                     Label("Actualizaciones",systemImage:"arrow.triangle.2.circlepath")
                 }
                 Spacer()
@@ -72,7 +73,9 @@ struct Introduction: View {
                 Circle().fill(library.process == nil ? Color.secondary : Color.green).frame(width:7,height:7)
                 Text(library.status).lineLimit(1)
             }.foregroundStyle(.secondary).font(.caption)
-            if let lastCheck = Updates.shared.updater.lastUpdateCheckDate {
+            if !updates.status.isEmpty {
+                Text(updates.status).font(.caption).lineLimit(2).help(updates.status)
+            } else if let lastCheck = updates.updater.lastUpdateCheckDate {
                 Text("Última comprobación · "+lastCheck.formatted(date:.abbreviated,time:.shortened)).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
