@@ -1,3 +1,16 @@
+# Nautilus 0.4.1 — Intel
+
+## Historial DLNA en Equipos
+
+- Consulta los últimos 30 días de transferencias locales, incluso cuando la ventana estaba cerrada y el motor seguía activo.
+- Revisa el archivo, la IP, el reproductor, el modo de envío, los rangos, las esperas y los errores registrados.
+- Compara la velocidad y el búfer del servidor con los eventos de pantalla y reposo disponibles en macOS.
+- Exporta las transferencias en JSON. El archivo incluye títulos e IP locales.
+
+Cada fila representa una petición. Una pausa o un cierre de conexión no demuestra un corte en pantalla. El historial comienza con el motor 0.4.1. La vista de historial está en español.
+
+Mac Intel · macOS 13 o posterior · Firma local sin notarización. Descarga el ZIP de Nautilus. El instalador del servicio previo al inicio de sesión es opcional.
+
 # Nautilus 0.4.0 — Intel
 
 - Optional macOS system service with startup before login, background library refresh and recovery after network changes.

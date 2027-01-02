@@ -50,6 +50,7 @@ struct MediaDevice: Decodable {
 }
 
 struct Devices: View {
+    @State private var history = false
     @ObservedObject var library: Library
     @StateObject private var discovery = Discovery()
     @AppStorage("introLanguage") var language = Locale.preferredLanguages.first.map { String($0.prefix(2)) } ?? "es"
@@ -164,6 +165,7 @@ struct Devices: View {
             HStack {
                 Text(t[0]).font(.title3.bold())
                 Spacer()
+                Button { history = true } label: { Label("Historial",systemImage:"clock.arrow.circlepath") }.sheet(isPresented:$history) { TransferHistory() }
                 if discovery.busy { ProgressView().controlSize(.small) }
                 Button { discovery.search() } label: { Label(t[2],systemImage:"arrow.clockwise") }.disabled(discovery.busy)
             }

@@ -4,6 +4,7 @@ import PackageDescription
 let package = Package(
   name: "Nautilus", platforms: [.macOS(.v13)],
   targets: [
-    .executableTarget(name: "Nautilus", path: "Sources"),
-    .executableTarget(name: "NautilusEngine", path: "Engine"),
+    .target(name: "History", path: "History"),
+    .executableTarget(name: "Nautilus", dependencies: ["History"], path: "Sources"),
+    .executableTarget(name: "NautilusEngine", dependencies: ["History"], path: "Engine"),
   ])

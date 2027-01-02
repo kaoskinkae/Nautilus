@@ -1,3 +1,4 @@
+import History
 import Foundation
 
 func headers(_ lines: [String]) -> [String: String] {
@@ -42,6 +43,8 @@ final class Stream {
   var blocks = [Data]()
   var first = 0, queued = 0
   var sent = 0
+  var disconnected = false
+  var journal: Journal?
   var window = ReadAhead()
   var finished = false, cancelled = false
   func run(
@@ -51,9 +54,11 @@ final class Stream {
     let chunk = 256 * 1024
     guard length > chunk, pool.wait(timeout: .now()) == .success else {
       var left = length
-      while left > 0, let data = try? file.read(upToCount: min(chunk, Int(left))), !data.isEmpty,
-        sendAll(fd, data)
-      { left -= Int64(data.count) }
+      while left > 0, let data = try? file.read(upToCount: min(chunk, Int(left))), !data.isEmpty {
+        guard sendAll(fd,data) else { disconnected = true; return }
+        sent += data.count
+        left -= Int64(data.count)
+      }
       return
     }
     let reader = DispatchGroup()
@@ -110,6 +115,7 @@ final class Stream {
       let status =
         now - lastProgress < 2
         ? "Envío" : (empty ? "Esperando datos del Mac" : "Esperando al reproductor o la red")
+      journal?.tick(current,level)
       report(level, speed, status)
     }
     meter.resume()
@@ -149,7 +155,7 @@ final class Stream {
       lock.signal()
       lock.unlock()
 
-      if !sendAll(fd, data) { return }
+      if !sendAll(fd, data) { disconnected = true; return }
       lock.lock()
       sent += data.count
       let last = window.sampled
@@ -190,7 +196,9 @@ func handle(_ fd: Int32, _ host: String) {
   let path = String(relative.prefix { $0 != "?" })
   let h = headers(lines)
   let agent = String((h["user-agent"] ?? "DLNA").filter { !$0.isNewline && $0 != "\t" }.prefix(72))
+  var journal: Journal?
   func event(_ kind: String, _ value: String? = nil) {
+    if kind == "route" { journal?.route(value ?? "") }
     if host != ip { emit(kind + "\t" + host + "\t" + (value ?? agent)) }
   }
   func head(_ status: String, _ size: Int64, _ type: String, _ extra: String = "") -> Bool {
@@ -201,6 +209,7 @@ func handle(_ fd: Int32, _ host: String) {
           .utf8))
   }
   func fail(_ status: String = "404 Not Found", _ extra: String = "") {
+    journal?.finish(0,status,error:true)
     _ = head(status, 0, "text/plain", extra)
   }
   func reply(_ data: Data, _ type: String) {
@@ -246,10 +255,13 @@ func handle(_ fd: Int32, _ host: String) {
     }
     return
   }
+  if !testing, verb == "GET", let file = node.file, parts[0] == "live" || parts[0] == "video" {
+    journal = Journal(host:host,agent:agent,file:file)
+  }
   if path == "/live/" + id + ".ts", let file = node.file, safe(file),
     compatibleStream(file, catalog.playback(host))
   {
-    return live(fd, file, verb == "HEAD", h, catalog.playback(host), event)
+    return live(fd, file, verb == "HEAD", h, catalog.playback(host), journal, event)
   }
   let suffix = ((node.file ?? "") as NSString).pathExtension.lowercased()
   let video = path == "/video/" + id || path == "/video/" + id + "." + suffix
@@ -293,8 +305,15 @@ func handle(_ fd: Int32, _ host: String) {
   else { return }
   event("start")
   defer { event("end") }
-  event("route", "Directa")
-  Stream().run(fd, stream, count) { level, rate, status in
+  event("route", "Directa" + (start > 0 ? " · byte " + String(start) : ""))
+  let transfer = Stream()
+  transfer.journal = journal
+  defer {
+    let complete = transfer.sent == count
+    journal?.finish(transfer.sent, complete ? (count == size ? "Archivo enviado" : "Rango enviado") :
+      (transfer.disconnected ? "Conexión cerrada" : "Lectura incompleta"),error: !complete && !transfer.disconnected)
+  }
+  transfer.run(fd, stream, count) { level, rate, status in
     event("buffer", String(level))
     event("metric", String(format: "%.1f Mbps · ", rate) + status)
   }

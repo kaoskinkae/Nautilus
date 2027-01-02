@@ -1,3 +1,4 @@
+import History
 import Foundation
 
 func compatibleStream(_ file: String, _ mode: String) -> Bool {
@@ -13,9 +14,11 @@ private let baseHeader =
 
 func live(
   _ fd: Int32, _ path: String, _ headOnly: Bool, _ headers: [String: String], _ mode: String,
+  _ journal: Journal?,
   _ activity: @escaping (String, String?) -> Void
 ) {
   func respondError(_ status: String) {
+    journal?.finish(0,status,error:true)
     _ = sendAll(
       fd, Data("HTTP/1.1 \(status)\r\nConnection: close\r\nContent-Length: 0\r\n\r\n".utf8))
   }
@@ -52,7 +55,7 @@ func live(
     _ = sendAll(fd, Data(liveHeader.utf8))
     return
   }
-  if rate != 1 { return scanVideo(fd, path, rate, start, end, liveHeader, activity) }
+  if rate != 1 { return scanVideo(fd, path, rate, start, end, liveHeader, journal, activity) }
   let limited = mode == "720"
   let copy = mode != "force" && !limited && info.canCopyVideo && seek == nil
   let plans = copy ? ["copy", "hardware", "software"] : ["hardware", "software"]
@@ -120,7 +123,7 @@ func live(
     let usable =
       ended ? child.terminationStatus == 0 : (first.count >= 32768 || !hardware)
     guard first.first == 0x47, usable else { continue }
-    guard sendAll(fd, Data(liveHeader.utf8)), sendAll(fd, first) else { return }
+    guard sendAll(fd, Data(liveHeader.utf8)), sendAll(fd, first) else { journal?.finish(0,"Conexión cerrada"); return }
     activity("start", nil)
     defer { activity("end", nil) }
     let route =
@@ -128,11 +131,15 @@ func live(
       ? (copyAudio ? "Sin recodificar" : "Vídeo original · audio AAC")
       : (hardware ? "VideoToolbox" : "CPU") + (limited ? " · hasta 720p" : " · H.264")
     activity("route", route + (seek == nil ? "" : " · salto a \(Int(start)) s"))
-    Stream().run(fd, input, Int64.max, cancel: stop) { level, rate, status in
+    let transfer = Stream()
+    transfer.journal = journal
+    transfer.run(fd, input, Int64.max, cancel: stop) { level, rate, status in
       activity("buffer", String(level))
       activity("metric", String(format: "%.1f Mbps · ", rate) + status)
     }
-
+    if !transfer.disconnected { child.waitUntilExit() }
+    let failed = !transfer.disconnected && child.terminationStatus != 0
+    journal?.finish(first.count + transfer.sent,transfer.disconnected ? "Conexión cerrada" : (failed ? "Error FFmpeg" : "Fin de flujo"),error:failed)
     return
   }
   respondError("422 Unprocessable Content")

@@ -1,3 +1,4 @@
+import History
 import Foundation
 
 let scanSpeeds = [2, 4, 8, -2, -4, -8]
@@ -18,6 +19,7 @@ func scanRate(_ text: String?) -> Int? {
 // stream timestamps and continuity counters increasing across windows.
 func scanVideo(
   _ fd: Int32, _ path: String, _ rate: Int, _ start: Double, _ end: Double, _ header: String,
+  _ journal: Journal?,
   _ activity: @escaping (String, String?) -> Void
 ) {
   let encoder = Process()
@@ -34,6 +36,7 @@ func scanVideo(
     "zerolatency", "-g", "12", "-f", "mpegts", "-muxdelay", "0", "pipe:1",
   ]
   func fail() {
+    journal?.finish(0,"503",error:true)
     _ = sendAll(
       fd,
       Data(
@@ -83,11 +86,14 @@ func scanVideo(
     workers.wait()
   }
   guard let first = try? input.read(upToCount: 188), first.first == 0x47 else { return fail() }
-  guard sendAll(fd, Data(header.utf8)), sendAll(fd, first) else { return }
+  guard sendAll(fd, Data(header.utf8)), sendAll(fd, first) else { journal?.finish(0,"Conexión cerrada"); return }
   activity("start", nil)
   defer { activity("end", nil) }
   activity("route", (rate < 0 ? "⏪ Retroceso" : "⏩ Avance") + " ×\(abs(rate))")
+  var sent = first.count
   while let data = try? input.read(upToCount: 32768), !data.isEmpty {
-    if !sendAll(fd, data) { return }
+    if !sendAll(fd, data) { journal?.finish(sent,"Conexión cerrada"); return }
+    sent += data.count
   }
+  journal?.finish(sent,"Fin de búsqueda")
 }
