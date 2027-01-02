@@ -51,6 +51,7 @@ func scpd(_ key: String) -> String {
     "<scpd xmlns=\"urn:schemas-upnp-org:service-1-0\"><specVersion><major>1</major><minor>0</minor></specVersion><actionList>\(list)</actionList><serviceStateTable>\(table)</serviceStateTable></scpd>"
 }
 struct Config: Decodable {
+  let language: String?
   let online: Bool?
   let durations: [String: String]?
   let profiles: [String: String]?
@@ -123,19 +124,48 @@ struct Catalog {
   var mode = "auto"
   var nodes = [String: Node]()
   var ids = [String: String]()
+  private var shareIDs = [String:String]()
+  private func shareName(_ path:String) -> String {
+    let name = (path as NSString).lastPathComponent
+    switch name.lowercased() {
+    case "peliculas", "películas": return "Películas"
+    case "amule downloads", "emule": return "eMule"
+    default: return name
+    }
+  }
   var revision: UInt32 = 0
   mutating func update(_ config: Config) {
+    let labels = ["es":"Carpetas","en":"Folders","fr":"Dossiers","de":"Ordner",
+                  "it":"Cartelle","pt":"Pastas","ru":"Папки","zh":"文件夹"]
+    let language = config.language ?? String((Locale.preferredLanguages.first ?? "es").prefix(2))
     var next = [
       "0": Node(parent: "-1", title: "Nautilus", children: ["1"]),
-      "1": Node(parent: "0", title: "Películas"),
+      "1": Node(parent: "0", title: labels[language] ?? "Carpetas"),
     ]
+    // Publish configured shares independently from the media found by the scan.
+    let paths = config.roots.keys.sorted {
+      let a = shareName($0), b = shareName($1)
+      if a == b { return $0 < $1 }
+      if a == "Películas" || b == "Películas" { return a == "Películas" }
+      return a.localizedStandardCompare(b) == .orderedAscending
+    }
+    var seen = [String:Int]()
+    for path in paths {
+      let id = shareIDs[path] ?? String(1_000_000_000 + shareIDs.count)
+      shareIDs[path] = id
+      let name = shareName(path)
+      seen[name,default:0] += 1
+      let count = seen[name] ?? 1
+      next[id] = Node(parent:"1", title:count == 1 ? name : name + " (" + String(count) + ")")
+      next["1"]?.children.append(id)
+    }
     for kind in ["Películas", "Series"] {
       let roots = config.roots.filter { $0.value == kind }.keys.sorted { $0.count > $1.count }
       for p in config.files[kind] ?? [] {
         guard let root = roots.first(where: { p.hasPrefix($0 == "/" ? "/" : $0 + "/") }), safe(p),
           mime[(p as NSString).pathExtension.lowercased()] != nil
         else { continue }
-        var parent = "1"
+        guard var parent = shareIDs[root] else { continue }
         let parts = p.dropFirst(root.count).split(separator: "/")
         for (i, s) in parts.enumerated() {
           let leaf = i == parts.count - 1

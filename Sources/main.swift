@@ -1,3 +1,4 @@
+import History
 import Sparkle
 import SwiftUI
 import ServiceManagement
@@ -42,9 +43,12 @@ class Library: ObservableObject {
             return duration
         }
     }
+    private var catalogLanguage: String {
+        UserDefaults.standard.string(forKey:"introLanguage") ?? String((Locale.preferredLanguages.first ?? "es").prefix(2))
+    }
     func refreshCatalog() {
         movieCount = videos.filter{!hiddenVideos.contains($0)}.count
-        if let handle = channel,let data = try? JSONSerialization.data(withJSONObject:["hidden":Array(self.hiddenVideos),"minutes":self.minutes,"durations":self.durations,"profiles":self.profiles,"online":UserDefaults.standard.bool(forKey:"onlinePosters"),"playback":playbackMode,"files":visibleFiles,"roots":roots]) {send(data,to:handle)}
+        if let handle = channel,let data = try? JSONSerialization.data(withJSONObject:["hidden":Array(self.hiddenVideos),"minutes":self.minutes,"durations":self.durations,"profiles":self.profiles,"online":UserDefaults.standard.bool(forKey:"onlinePosters"),"playback":playbackMode,"files":visibleFiles,"roots":roots,"language":self.catalogLanguage]) {send(data,to:handle)}
     }
 
     private var awake: NSObjectProtocol?
@@ -70,10 +74,18 @@ class Library: ObservableObject {
         send(Data(#"{"diagnose":true}"#.utf8),to:channel)
     }
     @Published var scanning = false
+    let meters = LiveMeters()
     @Published var devices = [String:Client]()
     func event(_ line: String) {
         let parts = line.components(separatedBy:"\t")
         guard parts.count == 3 else { status = line; failures = 0; return }
+        if parts[0] == "meter" {
+            if let sample = try? JSONDecoder().decode(LiveSample.self,from:Data(parts[2].utf8)) {
+                meters.record(sample)
+            }
+            return
+        }
+        if parts[0] == "meterEnd" { meters.streams.removeValue(forKey:parts[2]); return }
         if parts[0] == "diagnostic" { diagnostic = parts[2]; return }
         if parts[0] == "metric" || parts[0] == "route" {
             guard var device = devices[parts[1]],device.transfers > 0 else {return}
@@ -197,6 +209,7 @@ class Library: ObservableObject {
         allowSleep()
         diagnostic = ""
         channel = nil
+        meters.streams.removeAll()
         devices.removeAll()
         process = nil
         status = "Servidor detenido"
@@ -215,7 +228,7 @@ class Library: ObservableObject {
             }
         }
         do {
-            let data = try JSONSerialization.data(withJSONObject:["name":name,"hidden":Array(self.hiddenVideos),"minutes":self.minutes,"durations":self.durations,"profiles":self.profiles,"online":UserDefaults.standard.bool(forKey:"onlinePosters"),"playback":self.playbackMode,"files":visibleFiles,"roots":roots])
+            let data = try JSONSerialization.data(withJSONObject:["name":name,"hidden":Array(self.hiddenVideos),"minutes":self.minutes,"durations":self.durations,"profiles":self.profiles,"online":UserDefaults.standard.bool(forKey:"onlinePosters"),"playback":self.playbackMode,"files":visibleFiles,"roots":roots,"language":self.catalogLanguage])
             try p.run()
             process = p
             status = "Iniciando…"
@@ -300,8 +313,9 @@ struct Panel: View {
                 Text("Nautilus").font(.headline).foregroundStyle(.secondary)
             }.padding(.leading,96).padding(.top,8)
         }
-        .frame(width:680,height:472).ignoresSafeArea()
+        .frame(width:740,height:472).ignoresSafeArea()
         .tint(AppearanceSettings.colors[accent])
+        .onChange(of:language) { _ in library.refreshCatalog() }
         .onChange(of:mode) { _ in applyAppearance() }
     }
     private var content: some View {
@@ -379,7 +393,7 @@ final class NautilusDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate 
     private var window: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let panel = NSWindow(contentRect:NSRect(x:0,y:0,width:680,height:472),
+        let panel = NSWindow(contentRect:NSRect(x:0,y:0,width:740,height:472),
                              styleMask:[.titled,.closable,.miniaturizable,.fullSizeContentView],
                              backing:.buffered,defer:false)
         panel.isOpaque = false
@@ -392,7 +406,7 @@ final class NautilusDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate 
         let host = NSHostingView(rootView:Panel(library:library))
         host.sizingOptions = []
         panel.contentView = host
-        panel.setContentSize(NSSize(width:680,height:472))
+        panel.setContentSize(NSSize(width:740,height:472))
         panel.center()
         window = panel
         applyAppearance(UserDefaults.standard.integer(forKey:"appearance"))

@@ -92,6 +92,7 @@ if CommandLine.arguments.contains("--setup") {
   else { exit(1) }
   let settings: Service.Settings = [
     "name": d.string(forKey: "serverName") ?? "Nautilus",
+    "language": d.string(forKey:"introLanguage") ?? String((Locale.preferredLanguages.first ?? "es").prefix(2)),
     "roots": folders.mapValues { _ in "Películas" },
     "hidden": d.stringArray(forKey: "hiddenVideos") ?? [],
     "minutes": max(1, d.object(forKey: "minutes") as? Int ?? 5),

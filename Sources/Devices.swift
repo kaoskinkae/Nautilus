@@ -53,6 +53,7 @@ struct MediaDevice: Decodable {
 }
 
 struct Devices: View {
+    @State private var dataTab = false
     @State private var history = false
     @ObservedObject var library: Library
     @StateObject private var discovery = Discovery()
@@ -166,12 +167,18 @@ struct Devices: View {
     var body: some View {
         VStack(alignment:.leading,spacing:10) {
             HStack {
-                Text(t[0]).font(.title3.bold())
+                Picker("Vista",selection:$dataTab) {
+                    Text(t[0]).tag(false)
+                    Text(["en":"Data","fr":"Données","de":"Daten","it":"Dati","pt":"Dados","ru":"Данные","zh":"数据"][language] ?? "Datos").tag(true)
+                }.labelsHidden().pickerStyle(.segmented).frame(maxWidth:232)
                 Spacer()
                 Button { history = true } label: { Label("Historial",systemImage:"clock.arrow.circlepath") }.sheet(isPresented:$history) { TransferHistory() }
                 if discovery.busy { ProgressView().controlSize(.small) }
                 Button { discovery.search() } label: { Label(t[2],systemImage:"arrow.clockwise") }.disabled(discovery.busy)
             }
+            if dataTab {
+                LivePanel(meters:library.meters,devices:discovery.devices,aliases:aliases,clients:library.devices,labels:t)
+            } else {
             Text(t[1]).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             HStack { Text("Equipo · IP"); Spacer(); Text("Estado · Acceso") }.font(.caption.bold()).foregroundStyle(.secondary)
             let ips = addresses
@@ -198,6 +205,7 @@ struct Devices: View {
                 Spacer()
                 Label(t[6]+" · "+String(library.devices.values.filter{$0.transfers > 0}.count),systemImage:"arrow.up.circle")
             }.font(.caption).foregroundStyle(.secondary)
+            }
         }.sheet(isPresented:Binding(get:{ editing != nil },set:{ if !$0 { editing = nil } })) { editor }
         .onAppear { discovery.search() }
         .onReceive(Timer.publish(every:30,on:.main,in:.common).autoconnect()) { _ in

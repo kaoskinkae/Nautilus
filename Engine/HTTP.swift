@@ -106,6 +106,7 @@ final class Stream {
     meter.setEventHandler { [self] in
       lock.lock()
       let level = min(100, queued * 100 / (window.limit * chunk))
+      let buffered = queued, capacity = window.limit * chunk
       let current = sent
       let empty = queued == 0
       lock.unlock()
@@ -118,6 +119,10 @@ final class Stream {
         now - lastProgress < 2
         ? "Envío" : (empty ? "Esperando datos del Mac" : "Esperando al reproductor o la red")
       journal?.tick(current,level)
+      if let json = journal?.liveData(bytes:current,level:level,queued:buffered,
+        capacity:capacity,rate:speed,status:status) {
+        emit("meter\t-\t" + json)
+      }
       report(level, speed, status)
     }
     meter.resume()
@@ -200,6 +205,7 @@ func handle(_ fd: Int32, _ host: String) {
   let agent = String((h["user-agent"] ?? "DLNA").filter { !$0.isNewline && $0 != "\t" }.prefix(72))
   var journal: Journal?
   func event(_ kind: String, _ value: String? = nil) {
+    if kind == "end", let journal { emit("meterEnd\t-\t" + journal.transferID) }
     if kind == "route" { journal?.route(value ?? "") }
     if host != ip { emit(kind + "\t" + host + "\t" + (value ?? agent)) }
   }

@@ -1,3 +1,16 @@
+# Nautilus 0.4.5 — Intel
+
+## Carpetas y actividad por dispositivo
+
+- En **Equipos → Datos**, cada dispositivo tiene sus propios indicadores animados de velocidad y búfer del Mac. Si hay varias transferencias, puedes ampliar los detalles de cada equipo.
+- La ventana mide 740 × 472 puntos. Se conservan las cinco pestañas principales.
+- En el televisor y el móvil, **Carpetas** reúne las ubicaciones compartidas aunque estén vacías. El nombre de la entrada se adapta a los ocho idiomas de Nautilus.
+- «Peliculas» y «aMule Downloads» aparecen como «Películas» y «eMule» en DLNA. Los nombres en disco se mantienen.
+
+Los indicadores muestran la reserva del servidor y el tiempo de transferencia. El reproductor controla la posición de la película y su propio búfer.
+
+Mac Intel · macOS 13 o posterior · Actualización firmada con Sparkle · Aplicación con firma local sin notarización.
+
 # Nautilus 0.4.4 — Intel
 
 ## Vigilante DLNA y búfer predictivo

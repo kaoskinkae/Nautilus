@@ -88,3 +88,21 @@ public final class Journal {
         }
     }
 }
+
+// A small, transient sample for the local control channel. Never send the full path.
+public struct LiveSample: Codable {
+    public let id, host, title, route, agent, status: String
+    public let bytes, level, queued, capacity, waits: Int
+    public let rate: Double
+    public let started: Date
+}
+extension Journal {
+    public var transferID: String { item.id }
+    public func liveData(bytes:Int,level:Int,queued:Int,capacity:Int,rate:Double,status:String) -> String? {
+        let sample = LiveSample(id:item.id,host:item.host,title:item.title,route:item.route,
+            agent:item.agent,status:status,bytes:bytes,level:level,queued:queued,capacity:capacity,
+            waits:item.waits,rate:rate,started:item.started)
+        guard let data = try? JSONEncoder().encode(sample) else { return nil }
+        return String(decoding:data,as:UTF8.self)
+    }
+}

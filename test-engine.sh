@@ -12,7 +12,7 @@ mkdir "$tmp/TV"
 file="$tmp/TV/A & B.mp4"
 dd if=/dev/urandom of="$file" bs=1048576 count=18 2>/dev/null
 echo hello >"$tmp/TV/A & B.srt"
-echo "{\"name\":\"Nautilus\",\"roots\":{\"$tmp\":\"Películas\"},\"files\":{\"Películas\":[\"$file\"]}}" >&3
+echo "{\"language\":\"es\",\"name\":\"Nautilus\",\"roots\":{\"$tmp\":\"Películas\"},\"files\":{\"Películas\":[\"$file\"]}}" >&3
 for i in {1..100}; do test -s "$tmp/out" && break; sleep .05; done
 base=$(head -1 "$tmp/out")
 [[ "$base" == http://127.0.0.1:* ]]
@@ -23,8 +23,9 @@ browse() {
 }
 get device.xml |grep -q Nautilus
 get ContentDirectory.xml |grep -q Browse
-browse 0 |grep -q Películas
-browse 1 |grep -q TV
+browse 0 |grep -q Carpetas
+browse 1 |grep -q "$(basename "$tmp")"
+browse 1000000000 |grep -q TV
 browse 2 |grep -q 'A &amp;amp; B'
 get video/3 |cmp - "$file"
 for block in 13 3; do
@@ -56,19 +57,19 @@ if [ -x "$ff" ]; then
   "$ff" -v error -i "$tmp/demo.avi" -c:v libvpx -deadline realtime -an "$tmp/demo.webm"
   "$ff" -v error -i "$tmp/demo.avi" -c:v libx264 -an "$tmp/demo.mp4"
   configure auto
-  browse 1 |grep -q 'albumArtURI.*cover/4.jpg'
+  browse 1000000000 |grep -q 'albumArtURI.*cover/4.jpg'
   get cover/4.jpg >"$tmp/frame.jpg"
   "$ff" -v error -xerror -i "$tmp/frame.jpg" -f null -
   "$ff" -v error -f lavfi -i color=red:size=160x240 -frames:v 1 "$tmp/poster.jpg"
   get cover/4.jpg >"$tmp/art.jpg"
   "$ff" -hide_banner -i "$tmp/art.jpg" 2>&1 |grep -q '320x480'
-  AGENT="LG webOS TV" browse 1 | grep -q 'live/4.ts.*video/4'
-  browse 1 | grep -q 'video/4.*live/4.ts'
+  AGENT="LG webOS TV" browse 1000000000 | grep -q 'live/4.ts.*video/4'
+  browse 1000000000 | grep -q 'video/4.*live/4.ts'
   echo 'OK: LG ordering, local poster and video frame'
 
-  browse 1 |grep -q 'live/4.ts'
-  browse 1 |grep -q 'live/5.ts'
-  if browse 1 |grep -q 'live/6.ts'; then exit 1; fi
+  browse 1000000000 |grep -q 'live/4.ts'
+  browse 1000000000 |grep -q 'live/5.ts'
+  if browse 1000000000 |grep -q 'live/6.ts'; then exit 1; fi
   get video/4 |cmp - "$tmp/demo.avi"
   validate() {
     get "live/$1.ts" >"$tmp/live.ts"
@@ -87,12 +88,12 @@ if [ -x "$ff" ]; then
     sleep .25
   }
   profile original
-  for i in {1..30}; do if browse 1 |grep -q "duration="; then break; fi; sleep .1; done
-  browse 1 |grep -q "duration="
-  if browse 1 |grep -q 'live/'; then exit 1; fi
+  for i in {1..30}; do if browse 1000000000 |grep -q "duration="; then break; fi; sleep .1; done
+  browse 1000000000 |grep -q "duration="
+  if browse 1000000000 |grep -q 'live/'; then exit 1; fi
   profile compatible
-  for i in {1..30}; do if browse 1 |grep -q "live/6.ts"; then break; fi; sleep .1; done
-  browse 1 |grep -q 'live/6.ts.*video/6.mp4'
+  for i in {1..30}; do if browse 1000000000 |grep -q "live/6.ts"; then break; fi; sleep .1; done
+  browse 1000000000 |grep -q 'live/6.ts.*video/6.mp4'
   validate 6
   frames() { "$ff" -v error -i "$1" -map 0:v:0 -f hash -; }
   test "$(frames "$tmp/demo.mp4")" = "$(frames "$tmp/live.ts")"
@@ -139,3 +140,23 @@ if [ -x "$ff" ]; then
 
   echo 'OK: Auto AVI/WebM, H.264/AAC, direct and forced MP4'
 fi
+
+mkdir -p "$tmp/Peliculas" "$tmp/aMule Downloads"
+for pair in es:Carpetas en:Folders fr:Dossiers de:Ordner it:Cartelle pt:Pastas ru:Папки zh:文件夹; do
+  echo "{\"language\":\"${pair%:*}\",\"roots\":{\"$tmp/Peliculas\":\"Películas\",\"$tmp/aMule Downloads\":\"Películas\"},\"files\":{}}" >&3
+  sleep .2
+  browse 0 |grep -q "${pair#*:}"
+  list=$(browse 1)
+  [[ "$list" == *Películas*eMule* && "$list" == *'<TotalMatches>2</TotalMatches>'* ]]
+  for id in 1000000001 1000000002; do
+    browse "$id" |grep -q '<TotalMatches>0</TotalMatches>'
+  done
+done
+echo 'OK: both empty shares in all eight languages'
+touch "$tmp/Peliculas/Uno.mp4" "$tmp/aMule Downloads/Dos.mp4"
+echo "{\"language\":\"es\",\"roots\":{\"$tmp/Peliculas\":\"Películas\",\"$tmp/aMule Downloads\":\"Películas\"},\"files\":{\"Películas\":[\"$tmp/Peliculas/Uno.mp4\",\"$tmp/aMule Downloads/Dos.mp4\"]}}" >&3
+sleep .2
+browse 1 |grep -q 'Películas.*eMule'
+[[ "$(browse 1000000001)" == *Uno*'<TotalMatches>1</TotalMatches>'* ]]
+[[ "$(browse 1000000002)" == *Dos*'<TotalMatches>1</TotalMatches>'* ]]
+echo 'OK: each share has its own video'
