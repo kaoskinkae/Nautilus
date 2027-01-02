@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 let group = "239.255.255.250"
-let server = "macOS/13 UPnP/1.0 Nautilus/0.4.1"
+let server = "macOS/13 UPnP/1.0 Nautilus/0.4.2"
 let device = "urn:schemas-upnp-org:device:MediaServer:1"
 let renderer = "urn:schemas-upnp-org:device:MediaRenderer:1"
 let uid: String = {
@@ -80,6 +80,26 @@ func listenHTTP(_ port: UInt16) -> (Int32, UInt16)? {
 }
 func acceptHTTP(_ fd: Int32) {
   let slots = DispatchSemaphore(value: 32)
+  // launchd reloads the replacement engine only after HTTP requests have drained.
+  if daemon {
+    let path = CommandLine.arguments[0]
+    @Sendable func inode() -> ino_t? {
+      var info = stat()
+      return stat(path, &info) == 0 && access(path, X_OK) == 0 ? info.st_ino : nil
+    }
+    if let original = inode() {
+      DispatchQueue.global(qos: .utility).async {
+        while true {
+          sleep(30)
+          guard let current = inode(), current != original else { continue }
+          var held = 0
+          while held < 32 && slots.wait(timeout: .now()) == .success { held += 1 }
+          if held == 32 { exit(0) }
+          for _ in 0..<held { slots.signal() }
+        }
+      }
+    }
+  }
   while true {
     var a = sockaddr_in()
     let client = address(&a) { accept(fd, $0, $1) }

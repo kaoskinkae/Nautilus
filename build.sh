@@ -8,6 +8,8 @@ stage=$(mktemp -d .build/package.XXXXXXXX)
 app="$stage/Nautilus.app/Contents"
 mkdir -p "$app"/{MacOS,Resources} .build/Nautilus.iconset
 cp .build/release/Nautilus "$app/MacOS/"
+mkdir -p "$app/Frameworks"
+ditto .build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework "$app/Frameworks/Sparkle.framework"
 ffmpeg="${FFMPEG_PATH:-.build/media/ffmpeg}"
 if [ ! -x "$ffmpeg" ]; then echo "Set FFMPEG_PATH to a standalone FFmpeg executable" >&2; exit 1; fi
 mkdir -p "$app/Resources/Runtime"

@@ -2,8 +2,6 @@ import SwiftUI
 
 struct Introduction: View {
     @ObservedObject var library: Library
-    @StateObject private var updates = Updates()
-    @AppStorage("lastCheck") var lastCheck = 0.0
     @State private var diving = false
     @AppStorage("introLanguage") private var language = Locale.preferredLanguages.first.map { String($0.prefix(2)) } ?? "es"
     private let texts = [
@@ -60,7 +58,7 @@ struct Introduction: View {
             }
             Spacer()
             HStack {
-                Button { Task { await updates.check(manual:true) } } label: {
+                Button { Updates.shared.check() } label: {
                     Label("Actualizaciones",systemImage:"arrow.triangle.2.circlepath")
                 }
                 Spacer()
@@ -74,8 +72,8 @@ struct Introduction: View {
                 Circle().fill(library.process == nil ? Color.secondary : Color.green).frame(width:7,height:7)
                 Text(library.status).lineLimit(1)
             }.foregroundStyle(.secondary).font(.caption)
-            if lastCheck > 0 {
-                Text("Última comprobación · "+Date(timeIntervalSince1970:lastCheck).formatted(date:.abbreviated,time:.shortened)).font(.caption).foregroundStyle(.secondary)
+            if let lastCheck = Updates.shared.updater.lastUpdateCheckDate {
+                Text("Última comprobación · "+lastCheck.formatted(date:.abbreviated,time:.shortened)).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
             Divider()
@@ -85,7 +83,5 @@ struct Introduction: View {
                 Text("© 2026 "+t[4]).foregroundStyle(.secondary)
             }.font(.caption)
         }.sheet(isPresented:$diving) { DeepSea() }
-        .sheet(isPresented:$updates.showing) { UpdatePanel(model:updates) }
-        .task { await updates.check(manual:false) }
     }
 }

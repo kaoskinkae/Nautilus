@@ -1,3 +1,4 @@
+import Sparkle
 import SwiftUI
 import ServiceManagement
 
@@ -354,6 +355,11 @@ struct Panel: View {
                         if usesService {Label("Servidor activo antes de iniciar sesión",systemImage:"power").font(.caption)} else {Toggle("Iniciar el servidor DLNA al abrir Nautilus",isOn:$autoServer)}
                         if !error.isEmpty { Text(error).font(.caption) }
                         HStack {
+                            Toggle("Actualización automática",isOn:Binding(get:{ Updates.shared.updater.automaticallyChecksForUpdates && Updates.shared.updater.automaticallyDownloadsUpdates },set:{ enabled in
+                                let updater = Updates.shared.updater
+                                updater.automaticallyChecksForUpdates = enabled
+                                updater.automaticallyDownloadsUpdates = enabled
+                            })).help("Busca, descarga e instala actualizaciones firmadas cuando Nautilus está abierto.")
                             Button("Diagnóstico DLNA") { library.diagnose() }
                             Text(library.diagnostic).font(.caption).lineLimit(2)
                         }
@@ -402,6 +408,7 @@ final class NautilusDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate 
         }
         NSApp.mainMenu = menu
         library.scan()
+        Updates.shared.start(library)
         if usesService || (UserDefaults.standard.object(forKey:"autoServer") as? Bool ?? true) {
             library.startAfterScan = true
         }

@@ -1,3 +1,15 @@
+# Nautilus 0.4.2 — Intel
+
+## Actualizaciones automáticas con Sparkle
+
+- Búsqueda diaria de versiones estables con Nautilus abierto, también con la ventana oculta.
+- Verificación de las firmas del catálogo y del ZIP. Control de actualización automática en Opciones y búsqueda manual en Presentación.
+- El reinicio automático se aplaza si la aplicación detecta transferencias. El servicio nuevo recarga futuras versiones cuando se liberan las conexiones HTTP.
+
+**Primera instalación desde 0.4.1 o anterior**. Descarga el ZIP, sal de Nautilus y sustituye la aplicación en Aplicaciones. Si tienes el servicio previo al inicio de sesión, reinicia el Mac una vez al terminar de reproducir. El servicio por sí solo no busca actualizaciones.
+
+Mac Intel · macOS 13 o posterior · Aplicación con firma local sin notarización.
+
 # Nautilus 0.4.1 — Intel
 
 ## Historial DLNA en Equipos

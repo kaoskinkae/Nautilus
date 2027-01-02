@@ -2,15 +2,15 @@
 
 [🇬🇧 English](README.md) · **🇪🇸 Español** · [🇫🇷 Français](README.fr.md) · [🇩🇪 Deutsch](README.de.md) · [🇮🇹 Italiano](README.it.md) · [🇵🇹 Português](README.pt.md) · [🇷🇺 Русский](README.ru.md) · [🇨🇳 简体中文](README.zh-Hans.md)
 
-# Nautilus 0.4.1
+# Nautilus 0.4.2
 
 Comparte películas y series desde tu Mac con el televisor o el móvil por DLNA.
 
 **Versión estable** · Mac Intel · macOS 13+
 
-[![Nautilus 0.4.1 · Mac Intel · Versión estable](Screenshots/Download-es.svg)](https://github.com/kaoskinkae/Nautilus/releases/download/v0.4.1/Nautilus-0.4.1-Swift-Intel.zip)
+[![Nautilus 0.4.2 · Mac Intel · Versión estable](Screenshots/Download-es.svg)](https://github.com/kaoskinkae/Nautilus/releases/download/v0.4.2/Nautilus-0.4.2-Swift-Intel.zip)
 
-[Xcode](https://github.com/kaoskinkae/Nautilus/archive/refs/tags/v0.4.1.zip) · [Cambios](CHANGELOG.md) · [Informar de un error](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
+[Xcode](https://github.com/kaoskinkae/Nautilus/archive/refs/tags/v0.4.2.zip) · [Cambios](CHANGELOG.md) · [Informar de un error](https://github.com/kaoskinkae/Nautilus/issues/new) · [InsanelyMac](https://www.insanelymac.com/forum/)
 
 **Código fuente** · macOS 13+ · Swift 5.9+ · FFmpeg
 
@@ -32,7 +32,7 @@ Usa solo una red de confianza. Los equipos de tu subred pueden acceder a los arc
 Activa **Opciones → Servidor → Carátulas de películas y series en Internet** para buscar títulos en Cinemeta. El nombre del archivo se usa para deducir el título. Los vídeos y sus rutas no se suben. Las portadas de MetaHub se guardan en la caché del Mac. Si hay varias coincidencias, añade el año al nombre o coloca una imagen con el mismo nombre que el vídeo y extensión JPG o PNG. Las imágenes locales tienen prioridad. El reproductor DLNA decide si muestra la carátula.
 
 ### Actualización y servicio opcional
-En Presentación, busca actualizaciones y pulsa **Descargar actualización**. Descomprime el ZIP, sal de la aplicación y sustituye Nautilus en Aplicaciones. La descarga no instala la actualización automáticamente. Si ya tenías el servicio del sistema, reinicia el Mac para cargar el motor nuevo.
+Desde la 0.4.1 o anterior, sustituye la aplicación en Aplicaciones y reinicia el Mac una vez si usas el servicio. A partir de la 0.4.2, Nautilus busca e instala actualizaciones firmadas cada día mientras la aplicación está abierta. Puedes desactivarlo en Opciones.
 
 En **Equipos → ⓘ** puedes elegir el perfil de cada IP. Original permite saltos por bytes. Compatible conserva vídeo H.264 compatible cuando es posible. El perfil 720p limita la resolución. La reproducción rápida con imagen y sin sonido a 2×, 4× y 8× requiere que el reproductor envíe las órdenes DLNA de velocidad y tiempo. Algunos mandos solo permiten saltos. El indicador de búfer mide la reserva del Mac.
 

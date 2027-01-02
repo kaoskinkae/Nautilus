@@ -1,12 +1,18 @@
 <plist version="1.0"><dict>
 <key>LSUIElement</key><true/>
+<key>SUFeedURL</key><string>https://github.com/kaoskinkae/Nautilus/releases/latest/download/appcast.xml</string>
+<key>SUPublicEDKey</key><string>pjmyfHlbgwgadbTqRIIjU27gc8EqmoKC6t+04hqcTCA=</string>
+<key>SURequireSignedFeed</key><true/>
+<key>SUEnableAutomaticChecks</key><true/>
+<key>SUAutomaticallyUpdate</key><true/>
+<key>SUScheduledCheckInterval</key><integer>86400</integer>
 <key>CFBundleName</key><string>Nautilus</string>
 <key>CFBundleIdentifier</key><string>com.kaoskinkae.Nautilus</string>
 <key>CFBundleExecutable</key><string>Nautilus</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>Nautilus</string>
-<key>CFBundleVersion</key><string>12</string>
-<key>CFBundleShortVersionString</key><string>0.4.1</string>
+<key>CFBundleVersion</key><string>13</string>
+<key>CFBundleShortVersionString</key><string>0.4.2</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSLocalNetworkUsageDescription</key><string>Compartir tus películas y series con el televisor y el móvil mediante DLNA.</string>
 </dict></plist>
