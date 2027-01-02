@@ -97,11 +97,13 @@ struct Node: Equatable {
       let flags = "DLNA.ORG_FLAGS=01700000000000000000000000000000"
       res =
         "<res protocolInfo=\"http-get:*:\(format):DLNA.ORG_OP=01;DLNA.ORG_CI=0;\(flags)\" size=\"\(size)\"\(timing)>\(base)/video/\(id).\(suffix)</res>"
-      if compatibleStream(file, mode) {
+      if lg && format.hasPrefix("video/") {
+        // Only offer the fitted stream so a player cannot select the original by size.
+        res = "<res protocolInfo=\"http-get:*:video/mp2t:DLNA.ORG_OP=10;\(speedFlags)DLNA.ORG_CI=1;\(flags)\"\(timing)>\(base)/wide/\(id).ts</res>"
+      } else if compatibleStream(file, mode) {
         let live =
           "<res protocolInfo=\"http-get:*:video/mp2t:DLNA.ORG_OP=10;\(speedFlags)DLNA.ORG_CI=1;\(flags)\"\(timing)>\(base)/live/\(id).ts</res>"
-        // LG players may only try the first resource. Prefer conversion for AVI/WebM on LG.
-        res = (mode != "auto" || lg) ? live + res : res + live
+        res = mode != "auto" ? live + res : res + live
       }
       for (ext, m) in subtitles where caption(ext) != nil {
         let url = "\(base)/subtitles/\(id).\(ext)"

@@ -1,3 +1,13 @@
+# Nautilus 0.4.6 — Intel
+
+- **Equipos → Datos** muestra un dispositivo por pantalla cuando hay varios reproduciendo. Las flechas permiten cambiar de equipo y el botón de cuadrícula recupera la vista conjunta. Con un solo equipo se ocultan las flechas.
+- El servidor reconoce las variantes webOS y Web0S del reproductor LG. Para estos televisores, el catálogo ofrece vídeo 16:9 incluso con el perfil Original. Si la proporción difiere, Nautilus convierte el vídeo y recorta los bordes de forma centrada sin deformarlo. La conversión puede aumentar el uso de CPU.
+- El ajuste se aplica también al avance y retroceso compatibles. El móvil conserva su configuración y el archivo en disco permanece intacto.
+
+Vuelve a abrir el catálogo del LG tras actualizar. El servidor no elimina franjas negras que ya formen parte de una imagen 16:9.
+
+Mac Intel · macOS 13 o posterior · Actualización firmada con Sparkle · Aplicación con firma local sin notarización.
+
 # Nautilus 0.4.5 — Intel
 
 ## Carpetas y actividad por dispositivo

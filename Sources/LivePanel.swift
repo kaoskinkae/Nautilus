@@ -124,8 +124,20 @@ struct LivePanel: View {
     let clients: [String:Client]
     let labels: [String]
     @State private var expanded = Set<String>()
+    @State private var selectedHost: String?
+    @State private var overview = false
 
-    private func card(_ host:String,_ traces:[MeterTrace],compact:Bool) -> some View {
+    private func arrow(_ delta:Int, _ hosts:[String], _ index:Int) -> some View {
+        Button {
+            selectedHost = hosts[(index + delta + hosts.count) % hosts.count]
+        } label: {
+            Image(systemName:delta < 0 ? "chevron.left" : "chevron.right")
+                .font(.headline).frame(width:26,height:24).contentShape(Rectangle())
+        }.buttonStyle(.plain).foregroundStyle(.teal)
+         .accessibilityLabel(delta < 0 ? "Equipo anterior" : "Equipo siguiente")
+    }
+
+    private func card(_ host:String,_ traces:[MeterTrace],compact:Bool, pages:[String] = []) -> some View {
         let device = devices[host] ?? MediaDevice(player:true,friendlyName:nil,manufacturer:nil,modelName:nil,modelDescription:nil,server:nil)
         let agent = traces.first?.sample.agent ?? clients[host]?.agent ?? ""
         let (icon,kind) = device.identity(agent,labels)
@@ -134,9 +146,20 @@ struct LivePanel: View {
         let small = compact && !expanded.contains(host)
         return VStack(alignment:.leading,spacing:7) {
             HStack {
-                Label(title,systemImage:icon).font(.headline).lineLimit(1)
-                Text(host).foregroundStyle(.secondary).font(.caption)
-                Spacer()
+                if pages.count > 1, let index = pages.firstIndex(of:host) {
+                    arrow(-1,pages,index)
+                    Spacer(minLength:0)
+                    Label(title,systemImage:icon).font(.headline).lineLimit(1).help(host)
+                    Text("· \(index + 1) de \(pages.count)").monospacedDigit().fixedSize()
+                    Spacer(minLength:0)
+                    arrow(1,pages,index)
+                    Button { overview = true } label: { Image(systemName:"square.grid.2x2") }
+                        .help("Ver todos los equipos").accessibilityLabel("Ver todos los equipos")
+                } else {
+                    Label(title,systemImage:icon).font(.headline).lineLimit(1)
+                    Text(host).foregroundStyle(.secondary).font(.caption)
+                    Spacer()
+                }
                 if traces.isEmpty {
                     Text(devices[host] == nil ? "Sin envío activo" : "Sin reproducción").font(.caption).foregroundStyle(.secondary)
                 } else if compact {
@@ -153,7 +176,7 @@ struct LivePanel: View {
 
     var body: some View {
         let groups = meters.byHost
-        let active = groups.keys.sorted()
+        let active = groups.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         let idle = Set(devices.keys).union(clients.keys.filter {
             guard let c = clients[$0] else { return false }
             return c.transfers > 0 || Date().timeIntervalSince(c.last) < 120
@@ -167,10 +190,24 @@ struct LivePanel: View {
         } else {
             ScrollView {
                 LazyVStack(spacing:10) {
-                    ForEach(active+idle,id:\.self) { host in
-                        card(host,groups[host] ?? [],compact:meters.streams.count > 1)
+                    if active.count > 1 && !overview {
+                        let host = selectedHost.flatMap { active.contains($0) ? $0 : nil } ?? active[0]
+                        card(host,groups[host] ?? [],compact:false,pages:active)
+                            .id(host)
+                    } else {
+                        if active.count > 1 {
+                            Button("Ver uno por uno") { overview = false }
+                        }
+                        ForEach(active+idle,id:\.self) { host in
+                            card(host,groups[host] ?? [],compact:meters.streams.count > 1)
+                        }
                     }
                 }
+            }.onChange(of:active) { hosts in
+                if hosts.count < 2 { overview = false }
+                if !hosts.contains(selectedHost ?? "") { selectedHost = hosts.first }
+            }.onAppear {
+                if !active.contains(selectedHost ?? "") { selectedHost = active.first }
             }
         }
     }

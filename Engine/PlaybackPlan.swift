@@ -101,3 +101,31 @@ final class MediaInfo {
       || (audio.contains("Audio: aac") && (audio.contains("stereo") || audio.contains("mono")))
   }
 }
+
+// webOS also identifies itself as Web0S (zero) on LG's built-in player.
+func isLGPlayer(_ agent: String) -> Bool {
+  let text = agent.lowercased()
+  return ["lge", "lg tv", "lg smart", "webos", "web0s", "netcast", "lg dlna"].contains {
+    text.contains($0)
+  }
+}
+
+extension MediaInfo {
+  private func pair(_ pattern: String) -> (Int, Int)? {
+    guard let regex = try? NSRegularExpression(pattern: pattern),
+      let match = regex.firstMatch(in: video, range: NSRange(video.startIndex..., in: video)),
+      let x = Range(match.range(at: 1), in: video), let y = Range(match.range(at: 2), in: video),
+      let a = Int(video[x]), let b = Int(video[y]), a > 0, b > 0 else { return nil }
+    return (a,b)
+  }
+  var dimensions: (Int,Int)? { pair(#"\b(\d{2,5})x(\d{2,5})\b"#) }
+  var isWidescreen: Bool {
+    guard let (w,h) = pair(#"DAR (\d{1,8}):(\d{1,8})"#) ?? dimensions else { return false }
+    return w * 9 == h * 16
+  }
+}
+
+func wideFilter(_ width:Int, _ height:Int) -> String {
+  // Crop around the centre in display coordinates, accounting for anamorphic pixels.
+  "crop=w='min(iw,ih*16/9/sar)':h='min(ih,iw*sar*9/16)',scale=\(width):\(height),setsar=1"
+}

@@ -63,7 +63,22 @@ if [ -x "$ff" ]; then
   "$ff" -v error -f lavfi -i color=red:size=160x240 -frames:v 1 "$tmp/poster.jpg"
   get cover/4.jpg >"$tmp/art.jpg"
   "$ff" -hide_banner -i "$tmp/art.jpg" 2>&1 |grep -q '320x480'
-  AGENT="LG webOS TV" browse 1000000000 | grep -q 'live/4.ts.*video/4'
+  for userAgent in "LG webOS TV" "Mozilla/5.0 (Web0S; Linux/SmartTV)"; do
+    listing=$(AGENT="$userAgent" browse 1000000000)
+    [[ "$listing" == *wide/4.ts* && "$listing" == *wide/6.ts* && "$listing" != *video/4.avi* ]]
+  done
+  AGENT="iPhone" browse 1000000000 | grep -q 'video/6.mp4'
+  get wide/6.ts > "$tmp/wide.ts"
+  "$ff" -hide_banner -i "$tmp/wide.ts" 2>&1 |grep -q '480x270'
+  "$ff" -v error -f lavfi -i testsrc2=size=1080x720:rate=24 -t 2 -vf setsar=1618/1617 -c:v libx264 -preset ultrafast "$tmp/aspect.mkv"
+  echo "{\"playback\":\"direct\",\"roots\":{\"$tmp\":\"Películas\"},\"files\":{\"Películas\":[\"$tmp/aspect.mkv\"]}}" >&3
+  sleep .3
+  AGENT="LG webOS" browse 1000000000 | grep -q 'wide/7.ts'
+  get wide/7.ts >"$tmp/fitted.ts"
+  "$ff" -hide_banner -i "$tmp/fitted.ts" 2>&1 | grep -q '1280x720.*DAR 16:9'
+  get video/7.mkv |cmp - "$tmp/aspect.mkv"
+  configure auto
+  echo 'OK: LG Web0S, 16:9 crop, original mobile file, native 16:9 passthrough'
   browse 1000000000 | grep -q 'video/4.*live/4.ts'
   echo 'OK: LG ordering, local poster and video frame'
 

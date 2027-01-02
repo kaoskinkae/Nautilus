@@ -20,7 +20,7 @@ func scanRate(_ text: String?) -> Int? {
 func scanVideo(
   _ fd: Int32, _ path: String, _ rate: Int, _ start: Double, _ end: Double, _ header: String,
   _ journal: Journal?,
-  _ activity: @escaping (String, String?) -> Void
+  _ activity: @escaping (String, String?) -> Void, wide: Bool = false
 ) {
   let encoder = Process()
   let source = Pipe()
@@ -58,8 +58,9 @@ func scanVideo(
       reader.standardInput = FileHandle.nullDevice
       reader.standardOutput = pipe
       reader.standardError = FileHandle.nullDevice
+      let sizing = wide ? wideFilter(640, 360) : "scale=640:360:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=640:360:(ow-iw)/2:(oh-ih)/2,setsar=1"
       let filter =
-        "trim=duration=\(hi-lo),setpts=PTS-STARTPTS,fps=12/\(abs(rate)),scale=640:360:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=640:360:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p"
+        "trim=duration=\(hi-lo),setpts=PTS-STARTPTS,fps=12/\(abs(rate)),\(sizing),format=yuv420p"
         + (rate < 0 ? ",reverse" : "")
       reader.arguments =
         inputRestrictions + [

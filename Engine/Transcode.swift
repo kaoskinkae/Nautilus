@@ -15,7 +15,7 @@ private let baseHeader =
 func live(
   _ fd: Int32, _ path: String, _ headOnly: Bool, _ headers: [String: String], _ mode: String,
   _ journal: Journal?,
-  _ activity: @escaping (String, String?) -> Void
+  _ activity: @escaping (String, String?) -> Void, wide: Bool = false
 ) {
   func respondError(_ status: String) {
     journal?.finish(0,status,error:true)
@@ -55,9 +55,9 @@ func live(
     _ = sendAll(fd, Data(liveHeader.utf8))
     return
   }
-  if rate != 1 { return scanVideo(fd, path, rate, start, end, liveHeader, journal, activity) }
+  if rate != 1 { return scanVideo(fd, path, rate, start, end, liveHeader, journal, activity, wide: wide) }
   let limited = mode == "720"
-  let copy = mode != "force" && !limited && info.canCopyVideo && seek == nil
+  let copy = mode != "force" && !limited && info.canCopyVideo && seek == nil && (!wide || info.isWidescreen)
   let plans = copy ? ["copy", "hardware", "software"] : ["hardware", "software"]
   for plan in plans {
     let hardware = plan == "hardware"
@@ -68,8 +68,8 @@ func live(
     child.standardInput = FileHandle.nullDevice
     child.standardOutput = pipe
     child.standardError = FileHandle.nullDevice
-    let copyAudio = info.canCopyAudio && mode != "force" && plan != "software"
-    let dimensions = limited ? (1280, 720) : (1920, 1080)
+    let copyAudio = (!wide || start == 0) && info.canCopyAudio && mode != "force" && plan != "software"
+    let dimensions = limited || (wide && (info.dimensions?.1 ?? 1080) <= 720) ? (1280, 720) : (1920, 1080)
     var args = inputRestrictions + ["-v", "error"]
     if start > 0 { args += ["-ss", String(start)] }
     args += ["-i", path, "-map", "0:v:0", "-map", "0:a:0?"]
@@ -79,7 +79,7 @@ func live(
     } else {
       args += [
         "-vf",
-        "scale=w='min(\(dimensions.0),iw)':h='min(\(dimensions.1),ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+        wide ? wideFilter(dimensions.0, dimensions.1) : "scale=w='min(\(dimensions.0),iw)':h='min(\(dimensions.1),ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
         "-pix_fmt", "yuv420p",
       ]
       args +=
@@ -130,7 +130,7 @@ func live(
       plan == "copy"
       ? (copyAudio ? "Sin recodificar" : "Vídeo original · audio AAC")
       : (hardware ? "VideoToolbox" : "CPU") + (limited ? " · hasta 720p" : " · H.264")
-    activity("route", route + (seek == nil ? "" : " · salto a \(Int(start)) s"))
+    activity("route", route + (wide ? " · 16:9" : "") + (seek == nil ? "" : " · salto a \(Int(start)) s"))
     let transfer = Stream()
     transfer.journal = journal
     transfer.run(fd, input, Int64.max, cancel: stop) { level, rate, status in

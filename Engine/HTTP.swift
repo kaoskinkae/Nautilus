@@ -237,9 +237,7 @@ func handle(_ fd: Int32, _ host: String) {
       return fail("400 Bad Request")
     }
     while raw.count < end.upperBound + len { if !more() { return } }
-    let lg = ["lge", "lg tv", "lg smart", "webos", "netcast", "lg dlna"].contains {
-      agent.lowercased().contains($0)
-    }
+    let lg = isLGPlayer(h["user-agent"] ?? agent)
     guard let text = catalog.soap(key, Data(raw[end.upperBound...].prefix(len)), lg: lg, host: host)
     else {
       return fail("400 Bad Request")
@@ -263,8 +261,12 @@ func handle(_ fd: Int32, _ host: String) {
     }
     return
   }
-  if !testing, verb == "GET", let file = node.file, parts[0] == "live" || parts[0] == "video" {
+  if !testing, verb == "GET", let file = node.file, ["live","video","wide"].contains(String(parts[0])) {
     journal = Journal(host:host,agent:agent,file:file)
+  }
+  if path == "/wide/" + id + ".ts", let file = node.file, safe(file),
+    compatibleStream(file, "compatible") {
+    return live(fd, file, verb == "HEAD", h, catalog.playback(host), journal, event, wide: true)
   }
   if path == "/live/" + id + ".ts", let file = node.file, safe(file),
     compatibleStream(file, catalog.playback(host))
