@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 let group = "239.255.255.250"
-let server = "macOS/13 UPnP/1.0 Nautilus/0.4.3"
+let server = "macOS/13 UPnP/1.0 Nautilus/0.4.4"
 let device = "urn:schemas-upnp-org:device:MediaServer:1"
 let renderer = "urn:schemas-upnp-org:device:MediaRenderer:1"
 let uid: String = {
@@ -168,43 +168,53 @@ private func systemSocket(_ key: String) -> Int32? {
 private let inboundFD = systemSocket("Discovery")
 private let outboundFD = systemSocket("Announcements")
 private let probeFD = systemSocket("Probe")
-func udp(_ listen: Bool, probe: Bool = false) -> Int32 {
+func udp(_ listen: Bool, probe: Bool = false, rejoin: Bool = false) -> Int32? {
   let inherited = listen ? inboundFD : (probe ? probeFD : outboundFD)
   let fd = inherited.map { dup($0) } ?? socket(AF_INET, SOCK_DGRAM, 0)
+  guard fd >= 0 else { return nil }
+  var ready = false
+  defer { if !ready { close(fd) } }
   _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
 
   var one: Int32 = 1
   var iface = in_addr(s_addr: inet_addr(ip))
   var timeout = timeval(tv_sec: 0, tv_usec: 300000)
-  setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-  if setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, &iface, 4) != 0 { exit(1) }
+  guard setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size)) == 0 else { return nil }
+  if setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, &iface, 4) != 0 { return nil }
   if !listen && inherited == nil {
     var source = addr(ip, 0)
-    guard address(&source, { bind(fd, $0, $1.pointee) }) == 0 else { exit(1) }
+    guard address(&source, { bind(fd, $0, $1.pointee) }) == 0 else { return nil }
   }
   if listen {
     setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, 4)
     setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &one, 4)
     var a = addr(group, 1900)
     var membership = ip_mreq(imr_multiaddr: in_addr(s_addr: inet_addr(group)), imr_interface: iface)
-    if inherited == nil && address(&a, { bind(fd, $0, $1.pointee) }) != 0 { exit(1) }
+    if inherited == nil && address(&a, { bind(fd, $0, $1.pointee) }) != 0 { return nil }
+    if rejoin && inherited != nil {
+      _ = setsockopt(fd, IPPROTO_IP, IP_DROP_MEMBERSHIP, &membership, 8)
+    }
     if setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &membership, 8) != 0 && errno != EADDRINUSE {
-      exit(1)
+      return nil
     }
   }
+  ready = true
   return fd
 }
-func transmit(_ fd: Int32, _ message: String, _ target: sockaddr_in) {
+@discardableResult
+func transmit(_ fd: Int32, _ message: String, _ target: sockaddr_in) -> Bool {
   var a = target
   let n = address(&a) { sendto(fd, message, message.utf8.count, 0, $0, $1.pointee) }
   if n < 0 { emit("diagnostic\t-\tSSDP · " + String(cString: strerror(errno))) }
+  return n == message.utf8.count
 }
-func receive(_ fd: Int32) -> (sockaddr_in, String, [String: String])? {
+func receive(_ fd: Int32, onFailure: () -> Void = {}) -> (sockaddr_in, String, [String: String])? {
   var a = sockaddr_in()
   var bytes = [UInt8](repeating: 0, count: 8192)
   let n = address(&a) { recvfrom(fd, &bytes, 8192, 0, $0, $1) }
   if n < 0 && errno != EAGAIN && errno != EINTR {
     emit("diagnostic\t-\tSSDP · " + String(cString: strerror(errno)))
+    onFailure()
     sleep(1)
   }
   guard n > 0, local(a) else { return nil }
@@ -212,29 +222,49 @@ func receive(_ fd: Int32) -> (sockaddr_in, String, [String: String])? {
   return (a, lines[0], headers(lines))
 }
 func advertise() {
-  var fd = udp(true)
-  var outbound = udp(false)
-  var renew = ProcessInfo.processInfo.systemUptime + 120
+  var fd: Int32 = -1
+  var outbound: Int32 = -1
+  var renew = 0.0
   var previous = Date()
   var next = 0.0
   var intervals = [45, 10, 3, 1]
+  var watch = DiscoveryWatch()
+  var reconnect = true
   while true {
     if daemon && control.paused {
       next = 0
+      reconnect = true
+      watch.resumed()
       sleep(1)
       continue
     }
     let now = ProcessInfo.processInfo.systemUptime
-    if now >= renew || Date().timeIntervalSince(previous) > 10 {
-      let fresh = udp(true)
-      close(fd)
-      fd = fresh
-      close(outbound)
-      outbound = udp(false)
-      renew = now + 120
-      next = 0
+    if Date().timeIntervalSince(previous) > 10 {
+      reconnect = true
+      watch.resumed()
     }
     previous = Date()
+    if (reconnect || now >= renew) && now >= watch.retryAt {
+      let incoming = udp(true, rejoin: reconnect && fd >= 0)
+      let outgoing = udp(false)
+      if let incoming, let outgoing {
+        if fd >= 0 { close(fd) }
+        if outbound >= 0 { close(outbound) }
+        fd = incoming
+        outbound = outgoing
+        renew = now + 120
+        if reconnect { intervals = [10, 3, 1] }
+        reconnect = false
+        next = 0
+      } else {
+        if let incoming { close(incoming) }
+        if let outgoing { close(outgoing) }
+        reconnect = watch.announced(now:now,success:false)
+        next = watch.retryAt
+        emit("diagnostic\t-\tSSDP · reintentando conexión")
+      }
+    }
+    guard fd >= 0 && outbound >= 0 else { sleep(1); continue }
     let notify = now >= next
     let target: sockaddr_in
     let kind: String
@@ -245,25 +275,35 @@ func advertise() {
       kind = "ssdp:all"
       prefix = "NOTIFY * HTTP/1.1\r\nHOST: \(group):1900\r\nNTS: ssdp:alive\r\nNT"
     } else {
-      guard let (remote, line, h) = receive(fd), line.hasPrefix("M-SEARCH "), let st = h["st"]
-      else { continue }
+      guard let (remote, line, h) = receive(fd, onFailure: { reconnect = true }) else { continue }
+      if line.hasPrefix("NOTIFY "), h["location"] == base + "/device.xml",
+        remote.sin_addr.s_addr == inet_addr(ip) { watch.heardSelf() }
+      guard line.hasPrefix("M-SEARCH "), let st = h["st"] else { continue }
       target = remote
       kind = st.lowercased()
       prefix = "HTTP/1.1 200 OK\r\nEXT:\r\nST"
     }
+    var delivered = true
     for type in ["upnp:rootdevice", uid, device, service(cd), service(cm)]
     where kind == "ssdp:all" || kind == type.lowercased() {
       let usn = type == uid ? uid : uid + "::" + type
-      transmit(
+      let sent = transmit(
         outbound,
         "\(prefix): \(type)\r\nUSN: \(usn)\r\nLOCATION: \(base)/device.xml\r\nSERVER: \(server)\r\nCACHE-CONTROL: max-age=180\r\n\r\n",
         target)
+      delivered = delivered && sent
     }
-    if notify { emit("Servidor activo · " + ip) }
+    if notify {
+      reconnect = watch.announced(now:now,success:delivered)
+      if reconnect {
+        next = watch.retryAt
+        emit("diagnostic\t-\tSSDP · renovando anuncios")
+      } else { emit("Servidor activo · " + ip) }
+    }
   }
 }
 func search(_ types: [String], seconds: Double, _ result: (String, [String: String]) -> Void) {
-  let fd = udp(false, probe: true)
+  guard let fd = udp(false, probe: true) else { return }
   defer { close(fd) }
   for type in types {
     transmit(

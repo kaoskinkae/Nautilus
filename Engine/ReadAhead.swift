@@ -8,7 +8,17 @@ struct ReadAhead {
   var rate = 0.0
   private var variation = 0.0
   private var reserve = 0
-  mutating func record(_ count: Int, now: Double, starved: Bool) {
+  private var previousQueue: Int?
+  private var drain = 0.0
+  private var slowRead = 0.0
+  private var peak = 0.0
+
+  // Exclude time spent waiting for a full queue to drain.
+  mutating func readCompleted(in seconds: Double) {
+    slowRead = max(slowRead, min(5, seconds))
+  }
+
+  mutating func record(_ count: Int, now: Double, starved: Bool, queued: Int? = nil) {
     bytes += count
     let elapsed = now - sampled
     guard elapsed >= 0.75 else { return }
@@ -20,7 +30,19 @@ struct ReadAhead {
     // Keep an extra reserve during bursts and decay slowly after starvation.
     reserve = starved ? min(64, reserve + 16) : max(0, reserve - 2)
     let target = max(64, Int(ceil(rate * (4 + 4 * variation) / 262144)))
-    let desired = min(128, target + reserve + Int(variation * 32))
+    peak = max(current, peak * 0.85)
+    if let queued, let previousQueue {
+      let loss = Double(max(0, previousQueue - queued)) / elapsed
+      drain = 0.6 * drain + 0.4 * loss
+      // Predict depletion if the current read deficit persists for three seconds.
+      if drain > 0 && Double(queued) < drain * 3 && !starved {
+        reserve = max(reserve, 24)
+      }
+    }
+    previousQueue = queued
+    let extra = Int(ceil(min(64, peak * max(0, slowRead - 0.05) / 262144)))
+    slowRead *= 0.75
+    let desired = min(128, target + reserve + extra + Int(variation * 32))
     limit = starved ? min(128, max(limit + 16, desired)) : max(limit - 8, desired)
     sampled = now
     bytes = 0

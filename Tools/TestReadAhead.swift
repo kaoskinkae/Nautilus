@@ -18,6 +18,19 @@ struct CheckBuffer {
     precondition(burst.limit > 64)
     for _ in 0..<60 { burst.record(300000,now:burst.sampled+1,starved:false) }
     precondition(burst.limit == 64)
+    var queue = ReadAhead()
+    for _ in 0..<12 { queue.record(3000000, now:queue.sampled+1, starved:false, queued:16000000) }
+    precondition(queue.limit == 64)
+    for remaining in [13000000,10000000,7000000,4000000] {
+      queue.record(3000000,now:queue.sampled+1,starved:false,queued:remaining)
+    }
+    precondition(queue.limit > 64)
+    var disk = ReadAhead()
+    for _ in 0..<12 { disk.record(2000000,now:disk.sampled+1,starved:false) }
+    disk.readCompleted(in:0.9)
+    disk.record(2000000,now:disk.sampled+1,starved:false)
+    precondition(disk.limit > 64)
+    print("OK: predicted depletion and slow disk")
     print("OK: 16 MiB minimum, stall response, 32 MiB maximum")
   }
 }

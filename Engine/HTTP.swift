@@ -75,10 +75,12 @@ final class Stream {
         while queued >= window.limit * chunk && !cancelled { lock.wait() }
         let stop = cancelled
         lock.unlock()
+        let reading = ProcessInfo.processInfo.systemUptime
         guard !stop, let data = try? file.read(upToCount: min(chunk, Int(left))), !data.isEmpty
         else { return }
         left -= Int64(data.count)
         lock.lock()
+        window.readCompleted(in: ProcessInfo.processInfo.systemUptime - reading)
         blocks.append(data)
         queued += data.count
         lock.signal()
@@ -159,7 +161,7 @@ final class Stream {
       lock.lock()
       sent += data.count
       let last = window.sampled
-      window.record(data.count, now: ProcessInfo.processInfo.systemUptime, starved: starved)
+      window.record(data.count, now: ProcessInfo.processInfo.systemUptime, starved: starved, queued: finished ? nil : queued)
       if last != window.sampled {
         starved = false
         lock.signal()

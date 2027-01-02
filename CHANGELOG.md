@@ -1,3 +1,16 @@
+# Nautilus 0.4.4 — Intel
+
+## Vigilante DLNA y búfer predictivo
+
+- Si fallan los anuncios SSDP, Nautilus intenta recuperar el descubrimiento sin cerrar el servidor de vídeo. Los reintentos se espacian hasta 32 segundos.
+- La pérdida de eco local solo activa la recuperación en redes donde se había recibido antes.
+- El búfer prevé cuándo se agotará la reserva según la velocidad de consumo y las demoras de lectura. Mantiene entre 16 y 32 MiB por transferencia con lectura anticipada.
+- Se mantienen las cinco pestañas y el control de reanudación del televisor.
+
+Si usas el servicio previo al inicio de sesión con un motor anterior a 0.4.2, reinicia el Mac una vez después de actualizar para cargar el motor nuevo.
+
+Mac Intel · macOS 13 o posterior · Actualización firmada con Sparkle · Firma local sin notarización.
+
 # Nautilus 0.4.3 — Intel
 
 - El búfer del servidor adapta su reserva a las fluctuaciones de velocidad y las esperas de lectura, entre 16 y 32 MiB.
